@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { Delete } from 'lucide-react';
 import { supabase } from '../lib/backend';
 import { Logo, Splash } from './Logo';
+import { OAuthConsent, oauthAuthorizationId } from './OAuthConsent';
 import { transition } from '../lib/motion';
 
 /**
@@ -34,6 +35,9 @@ export function AuthGate({ children }: { children: (email: string | null) => Rea
   if (!supabase) return <>{children(null)}</>;
   if (session === undefined) return <Splash />;
   if (!session) return <PinLock />;
+  // Connecteur Claude : après le code PIN, consentement OAuth au lieu de l'application.
+  const authorizationId = oauthAuthorizationId();
+  if (authorizationId) return <OAuthConsent authorizationId={authorizationId} />;
   return <>{children(session.user.email ?? null)}</>;
 }
 

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Cockpit · Autorisation</title>
+<!-- Chemin d'autorisation OAuth (Supabase Auth → OAuth Server) : renvoie vers l'application
+     en gardant ?authorization_id=…, même sur un hébergeur sans réécriture SPA. -->
+<script>location.replace('../../' + location.search);</script>
+</head>
+<body></body>
+</html>

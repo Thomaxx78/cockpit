@@ -16,3 +16,8 @@ verify_jwt = false
 [functions.weekly-summary]
 # Appelée par pg_cron le vendredi, sans session utilisateur : protégée par l’en-tête x-cron-secret.
 verify_jwt = false
+
+[functions.mcp]
+# Connecteur Claude (MCP) : doit répondre 401 + en-tête de découverte OAuth sans jeton.
+# Le jeton OAuth Supabase est vérifié dans la fonction, puis public.is_owner() (RLS).
+verify_jwt = false

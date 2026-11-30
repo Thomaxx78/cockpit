@@ -101,6 +101,32 @@ Chaque **vendredi à 19h (Paris)**, un mail résume la semaine du lundi au vendr
 - Tester sans attendre vendredi : appeler la fonction avec `{"dry_run": true}` (aperçu) ou `{"force": true}` (envoi), en-tête `x-cron-secret`.
 - Pour mettre en pause : `select cron.unschedule('cockpit-weekly-17utc'); select cron.unschedule('cockpit-weekly-18utc');`
 
+## Connecteur Claude (MCP)
+
+Le Cockpit peut être ajouté comme **connecteur personnalisé** dans Claude (claude.ai, apps desktop et mobile, Claude Code). Claude peut alors lire et modifier les sujets, les actions, les événements et les notes avec les mêmes outils que l'assistant ✦.
+
+- Edge Function `supabase/functions/mcp` : serveur MCP sans état (transport Streamable HTTP). Elle réutilise `ai-chat/tools.ts`, donc les mêmes validations.
+- **Authentification OAuth 2.1** via Supabase Auth : à la connexion, Claude ouvre le site, tu saisis ton code PIN, puis tu autorises l'accès sur la page de consentement. Chaque appel porte ensuite ton jeton : la RLS et `is_owner()` s'appliquent, sans aucune clé `service_role`.
+- Les suppressions et les modifications groupées produisent une proposition (`ai_proposals`, 10 minutes, usage unique). Elles ne sont exécutées que par `confirm_proposal`, après ton accord.
+
+### Mise en place
+
+1. **Supabase → Authentication → OAuth Server** :
+   - activer le serveur OAuth ;
+   - *Authorization path* : `/oauth/consent` ;
+   - activer **Dynamic client registration**, que claude.ai utilise pour s'enregistrer tout seul.
+2. **Authentication → URL Configuration** : *Site URL* = l'adresse publique du Cockpit, celle où `/oauth/consent` est servi.
+3. Déployer la fonction :
+   ```bash
+   npx supabase functions deploy mcp --project-ref <ref-du-projet>
+   ```
+4. Déployer le site, qui inclut la page de consentement.
+5. **claude.ai → Paramètres → Connecteurs → Ajouter un connecteur personnalisé**, avec l'URL `https://<ref-du-projet>.supabase.co/functions/v1/mcp`, puis **Se connecter**.
+
+Pour révoquer l'accès, déconnecte le connecteur dans Claude. Pour couper l'accès de tous les clients d'un coup, désactive le serveur OAuth dans Supabase.
+
+Sans enregistrement dynamique, crée le client à la main (**OAuth Server → Clients**) avec l'URI de redirection `https://claude.ai/api/mcp/auth_callback`, puis saisis son identifiant et son secret dans les paramètres avancés du connecteur.
+
 ## Agenda Outlook
 
 L'agenda Outlook publié (lien ICS privé) est importé **toutes les 15 minutes** dans le calendrier du Cockpit, avec le type « Outlook ». La synchronisation va d'Outlook vers le Cockpit uniquement, sur une fenêtre allant de 30 jours passés à 180 jours à venir.

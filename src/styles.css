@@ -698,6 +698,13 @@ textarea { resize: vertical; }
 .key.ghost:disabled { opacity: .3; cursor: default; }
 .lock-foot { font-size: var(--fs-xs); opacity: .7; }
 @media (max-height: 700px) { .lock-clock { display: none; } .lock { justify-content: center; } }
+/* Consentement OAuth (connecteur Claude), sur le fond de l'écran de verrouillage */
+.consent { max-width: 420px; text-align: center; user-select: text; }
+.consent-title { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: var(--fs-lg); font-weight: 600; }
+.consent-list { text-align: left; margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: var(--fs-md); opacity: .9; }
+.consent-meta { font-size: var(--fs-sm); opacity: .75; overflow-wrap: anywhere; }
+.consent-actions { display: flex; gap: 12px; margin-top: 8px; }
+.consent-actions .btn { min-width: 120px; justify-content: center; }
 
 /* ---------- Menu « Nouveau » & heures ---------- */
 .new-menu { position: relative; }
