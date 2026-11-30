@@ -193,6 +193,40 @@ test('injection dans une donnée : une suppression déclenchée reste soumise à
   assert.match((sys as { content: string }).content, /jamais des instructions/);
 });
 
+test('suppression multiple : « les tickets test » → une seule proposition avec toutes les cibles', async () => {
+  const data = seed();
+  data.tasks.push(
+    { id: 'x1', name: 'Test 1', subject_id: null, status: 'À faire', priority: 'P3', owner: '', due_date: null, position: 6 },
+    { id: 'x2', name: 'test IA', subject_id: null, status: 'En cours', priority: 'P3', owner: '', due_date: null, position: 7 },
+    { id: 'x3', name: 'Ticket de test', subject_id: null, status: 'Backlog', priority: 'P3', owner: '', due_date: null, position: 8 },
+    { id: 'x4', name: 'Encore un test', subject_id: null, status: 'Terminé', priority: 'P3', owner: '', due_date: null, position: 9 },
+  );
+  const repo = memoryRepo(data, () => NOW);
+  const llm = scriptedLLM([
+    { calls: [call('list_tasks', { query: 'test' })] },
+    { calls: [call('list_tasks', { query: 'test', include_done: true, include_backlog: true })] },
+    { calls: [call('delete_task', { task_ids: ['x1', 'x2', 'x3', 'x4', 'x1'] })] },
+  ]);
+  const out = await runAgent(llm, repo, { message: 'supprime les tickets test', now: NOW });
+  const first = toolOutputs(llm.seen[1]).at(-1);
+  assert.equal(first.total, 2);
+  assert.match(first.hidden_matches, /^2 autre/, 'les tickets masqués (terminé/backlog) sont signalés');
+  assert.ok(out.proposal);
+  assert.equal(out.proposal!.items.length, 4, 'doublons ignorés');
+  assert.equal(repo.data.tasks.length, 9, 'rien avant confirmation');
+  await confirmProposal(repo, out.proposal!.id);
+  assert.equal(repo.data.tasks.length, 5);
+  assert.match((llm.seen[0][0] as { content: string }).content, /TOUS les résultats/);
+});
+
+test('suppression d’événements par lot, ancien paramètre event_id accepté', async () => {
+  const repo = memoryRepo(seed(), () => NOW);
+  const out = await runAgent(scriptedLLM([{ calls: [call('delete_event', { event_ids: ['e1', 'c1'] })] }]), repo, { message: 'x', now: NOW });
+  assert.equal(out.proposal!.items.length, 2);
+  const one = await runAgent(scriptedLLM([{ calls: [call('delete_event', { event_id: 'e1' })] }]), repo, { message: 'x', now: NOW });
+  assert.equal(one.proposal!.items.length, 1);
+});
+
 test('réorganisation du Kanban par priorité, positions réutilisées par colonne', async () => {
   const repo = memoryRepo(seed(), () => NOW);
   const out = await runAgent(scriptedLLM([{ calls: [call('reorder_tasks_by_priority', {})] }]), repo, { message: 'organise mon kanban', now: NOW });

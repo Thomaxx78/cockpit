@@ -63,6 +63,14 @@ async function mustGet<T extends AnyRow>(ctx: ToolCtx, table: Table, rawId: unkn
   return found;
 }
 
+/** Liste d'ids (tableau, ou id seul pour compatibilité), dédoublonnée et plafonnée. */
+function idList(many: unknown, one: unknown, field: string): unknown[] {
+  const raw = Array.isArray(many) ? many : one !== undefined && one !== null && one !== '' ? [one] : [];
+  if (!raw.length) throw new ValidationError(`« ${field} » doit contenir au moins un id`);
+  if (raw.length > 50) throw new ValidationError('50 éléments maximum par opération');
+  return [...new Set(raw)];
+}
+
 async function optSubject(ctx: ToolCtx, v: unknown): Promise<string | null | undefined> {
   if (v === undefined) return undefined;
   if (v === null || v === '') return null;
@@ -135,7 +143,16 @@ const listTasks: Tool = {
       .sort((x, y) => prioRank(x.priority) - prioRank(y.priority) || (x.due_date ?? '9999').localeCompare(y.due_date ?? '9999') || x.position - y.position);
     const shown = list.slice(0, limitOf(a.limit, 15, 25));
     addRefs(ctx, 'tasks', shown.map(t => t.id).reverse());
-    return { total: list.length, shown: shown.length, items: await Promise.all(shown.map(t => taskView(ctx, t))) };
+    // Recherche par nom : signale les correspondances masquées (terminées / backlog) pour ne pas en oublier.
+    const hidden = q && !status && (!includeDone || !includeBacklog)
+      ? (await rows<Task>(ctx, 'tasks')).filter(t =>
+        ((!includeDone && t.status === 'Terminé') || (!includeBacklog && t.status === 'Backlog')) &&
+        matches(`${t.name} ${t.owner} ${nameOf(t.subject_id)}`, q)).length
+      : 0;
+    return {
+      total: list.length, shown: shown.length, items: await Promise.all(shown.map(t => taskView(ctx, t))),
+      ...(hidden ? { hidden_matches: `${hidden} autre(s) en Terminé/Backlog : relance avec include_done et include_backlog` } : {}),
+    };
   },
 };
 
@@ -263,11 +280,18 @@ const deleteTask: Tool = {
   name: 'delete_task',
   mode: 'write',
   needsConfirm: true,
-  description: 'Supprime une action.',
-  parameters: { type: 'object', properties: { task_id: { type: 'string' } }, required: ['task_id'] },
+  description: 'Supprime une ou plusieurs actions.',
+  parameters: {
+    type: 'object',
+    properties: { task_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 50 } },
+  },
   async prepare(a, ctx) {
-    const t = await mustGet<Task>(ctx, 'tasks', a.task_id, 'task_id');
-    return [{ kind: 'delete', table: 'tasks', id: t.id, label: `Suppression de l’action « ${t.name} »` }];
+    const ops: Op[] = [];
+    for (const tid of idList(a.task_ids, a.task_id, 'task_ids')) {
+      const t = await mustGet<Task>(ctx, 'tasks', tid, 'task_ids');
+      ops.push({ kind: 'delete', table: 'tasks', id: t.id, label: `Suppression de l’action « ${t.name} »` });
+    }
+    return ops;
   },
 };
 
@@ -558,11 +582,18 @@ const deleteEvent: Tool = {
   name: 'delete_event',
   mode: 'write',
   needsConfirm: true,
-  description: 'Supprime un événement.',
-  parameters: { type: 'object', properties: { event_id: { type: 'string' } }, required: ['event_id'] },
+  description: 'Supprime un ou plusieurs événements.',
+  parameters: {
+    type: 'object',
+    properties: { event_ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 50 } },
+  },
   async prepare(a, ctx) {
-    const e = await mustGet<CalEvent>(ctx, 'events', a.event_id, 'event_id');
-    return [{ kind: 'delete', table: 'events', id: e.id, label: `Suppression de l’événement « ${e.name} » (${when(e)})` }];
+    const ops: Op[] = [];
+    for (const eid of idList(a.event_ids, a.event_id, 'event_ids')) {
+      const e = await mustGet<CalEvent>(ctx, 'events', eid, 'event_ids');
+      ops.push({ kind: 'delete', table: 'events', id: e.id, label: `Suppression de l’événement « ${e.name} » (${when(e)})` });
+    }
+    return ops;
   },
 };
 
