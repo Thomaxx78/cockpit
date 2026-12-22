@@ -308,7 +308,7 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     const setSky = (pr: Prog) => {
       gl.uniform3fv(pr.u('u_s1'), sky[0]); gl.uniform3fv(pr.u('u_s2'), sky[1]); gl.uniform3fv(pr.u('u_s3'), sky[2]);
       gl.uniform1f(pr.u('u_night'), night); gl.uniform1f(pr.u('u_ink'), ink); gl.uniform1f(pr.u('u_slide'), slide);
-      gl.uniform2f(pr.u('u_orb'), W * (0.06 + 0.88 * t), Math.min(cam.yh, H) * (0.8 - Math.sin(Math.PI * t) * 0.38)); bind(pr, 'u_text', 3, text);
+      gl.uniform2f(pr.u('u_orb'), W * (0.06 + 0.88 * t), Math.min(cam.yh, H) * (W <= 700 && stage.view === 'calendar' ? 0.77 : 0.8 - Math.sin(Math.PI * t) * 0.38)); bind(pr, 'u_text', 3, text);
     };
     const drawLand = (flip: number) => {
       const half = halfWidth(), hx = dayX(walk, half) * (1 - 0.2 / cam.z);
