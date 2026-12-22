@@ -20,6 +20,8 @@ Le bandeau du haut dessine le mois en montagne (`src/lib/relief.ts`, `src/compon
 - Les sommets du premier plan sont les jours du mois ; les chaînes lointaines sont du décor.
 - Le mois affiché donne la saison : neige, herbe, mélèzes d'automne, flocons en hiver.
 - Cliquer un jour fait voler la caméra jusqu'à son sommet et ouvre sa journée (Échap pour fermer).
+- Le terrain est calculé en ébauche pendant les mouvements, puis en version fine par bandes (roche, neige selon la pente, sapins).
+- Le randonneur suit la rive jusqu'à aujourd'hui et laisse ses traces de pas.
 - Le titre est un vrai texte HTML (`data-sky-title`), redessiné dans le ciel derrière les montagnes.
 - 30 images/s au repos, arrêt complet quand le paysage est hors de l'écran, image fixe si « réduire les animations » est activé.
 - Sans WebGL 2, `Relief.tsx` reprend le dessin SVG décrit ci-dessus.

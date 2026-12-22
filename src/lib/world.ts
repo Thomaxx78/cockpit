@@ -24,19 +24,20 @@ export type Stage = {
 };
 export type Projector = (day: number, what: 'peak' | 'shore') => [number, number];
 
-const DIST = 12, TALL = 2.05, NEAR_DIST = 7.9;
-const MAP_W = 1024, MAP_H = 640, NX = 340, NZ = 230;
+const DIST = 12, TALL = 2.45, PZ = -1.5, TRAIL_Z = 0.3;
+/** Terrain : ébauche pendant les mouvements, puis version fine calculée par bandes, sans à-coup. */
+const MAPS = { rough: [704, 440], fine: [2048, 1408] } as const, STRIPS = 16;
 type V3 = [number, number, number];
 type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
 
 /** Neige (altitude), herbe et forêt, mois par mois. */
 const SEASONS: [number, V3, V3][] = (() => {
-  const winter: [number, V3, V3] = [-0.1, [0.3, 0.28, 0.2], [0.05, 0.085, 0.09]];
-  const thaw: [number, V3, V3] = [0.36, [0.24, 0.27, 0.1], [0.04, 0.1, 0.07]];
-  const spring: [number, V3, V3] = [0.62, [0.17, 0.33, 0.07], [0.04, 0.13, 0.055]];
-  const summer: [number, V3, V3] = [1.12, [0.2, 0.34, 0.08], [0.03, 0.11, 0.05]];
-  const gold: [number, V3, V3] = [0.82, [0.4, 0.3, 0.1], [0.42, 0.21, 0.035]];
-  const late: [number, V3, V3] = [0.34, [0.33, 0.25, 0.12], [0.2, 0.11, 0.045]];
+  const winter: [number, V3, V3] = [-0.1, [0.2, 0.17, 0.1], [0.022, 0.052, 0.042]];
+  const thaw: [number, V3, V3] = [0.5, [0.15, 0.15, 0.055], [0.02, 0.045, 0.03]];
+  const spring: [number, V3, V3] = [0.85, [0.09, 0.15, 0.03], [0.018, 0.05, 0.022]];
+  const summer: [number, V3, V3] = [1.45, [0.1, 0.15, 0.035], [0.015, 0.045, 0.02]];
+  const gold: [number, V3, V3] = [1.15, [0.2, 0.15, 0.045], [0.24, 0.1, 0.014]];
+  const late: [number, V3, V3] = [0.55, [0.17, 0.12, 0.05], [0.09, 0.045, 0.016]];
   return [winter, winter, thaw, spring, spring, summer, summer, summer, gold, gold, late, winter];
 })();
 const SNOWING = [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0.35, 1];
@@ -84,17 +85,47 @@ function orbNow() {
 const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
 const hex = (s: string): V3 => { const n = parseInt(s.trim().slice(1), 16); return Number.isNaN(n) ? [0.2, 0.4, 0.7] : [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 
-/** Les huit pas du randonneur (celui du logo), dessinés une fois dans une planche. */
+/** Le randonneur : huit pas de marche, puis la pose d'arrêt. Dessiné une fois dans une planche de 9 cases. */
 function hikerSheet() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
+  const c = document.createElement('canvas'), N = 128; c.width = N * 9; c.height = N;
   const g = c.getContext('2d')!;
-  g.lineCap = g.lineJoin = 'round'; g.lineWidth = 0.95;
-  for (let i = 0; i < 8; i++) {
-    const s = Math.sin((i / 8) * Math.PI * 2) * 1.05 || 0.6;
-    g.setTransform(12.6, 0, 0, 12.6, i * 128 + 60, 122);
-    g.stroke(new Path2D(`M${s} 0L.5 -1.4L0 -2.8L${-s * 0.4} -1.4L${-s} 0M0 -2.8L.45 -5.4M-1 -3.7L.45 -5.4L1.9 -4M1.9 -5.8V0`));
-    g.beginPath(); g.arc(0.65, -7, 1.25, 0, 7); g.fill();
-    g.fillRect(-1.5, -5.6, 1.3, 2.3);
+  g.lineCap = g.lineJoin = 'round';
+  type P = [number, number];
+  const limb = (pts: P[], w: number, color: string) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+  /** Articulation entre deux points, pliée du côté `way`. */
+  const joint = ([ax, ay]: P, [bx, by]: P, l: number, way: number): P => {
+    const dx = bx - ax, dy = by - ay, d = Math.min(l * 1.99, Math.hypot(dx, dy)), h = Math.sqrt(l * l - (d * d) / 4), k = Math.hypot(dx, dy) || 1;
+    return [(ax + bx) / 2 + (dy / k) * h * way, (ay + by) / 2 - (dx / k) * h * way];
+  };
+  for (let i = 0; i < 9; i++) {
+    g.setTransform(1, 0, 0, 1, i * N, 0);
+    const walk = i < 8, a = (i / 8) * Math.PI * 2, bob = walk ? Math.abs(Math.sin(a)) * 2 : 0;
+    const shadow = g.createRadialGradient(62, 0, 2, 62, 0, 26);
+    shadow.addColorStop(0, 'rgb(10 20 40 / .5)'); shadow.addColorStop(1, 'rgb(10 20 40 / 0)');
+    g.save(); g.translate(0, 121); g.scale(1, 0.18); g.fillStyle = shadow; g.beginPath(); g.arc(62, 0, 26, 0, 7); g.fill(); g.restore();
+    const hip: P = [60, 77 + bob], neck: P = [65, 41 + bob];
+    const foot = (p: number): P => (walk ? [60 + Math.sin(p) * 17, 117 - Math.max(0, Math.cos(p)) * 9] : [p ? 55 : 66, 117]);
+    const leg = (p: number, cloth: string, boot: string) => { const f = foot(p); limb([hip, joint(hip, f, 21, 1), f], 10, cloth); limb([[f[0] - 1, f[1]], [f[0] + 6, f[1] + 1]], 7, boot); };
+    const arm = (p: number, sleeve: string) => {
+      const s: P = [neck[0] - 1, neck[1] + 7], h: P = walk ? [70 + Math.sin(p) * 13, 66 + bob] : [78, 66];
+      limb([h, [h[0] + (walk ? Math.sin(p) * 5 : 3), 119]], 1.8, '#c9ced6'); // bâton
+      limb([s, joint(s, h, 14, -1), h], 7.5, sleeve); g.fillStyle = '#23272f'; g.beginPath(); g.arc(h[0], h[1], 3.6, 0, 7); g.fill();
+    };
+    arm(a, '#8f2a18'); leg(a + Math.PI, '#1d2530', '#191512');
+    leg(a, '#2c3746', '#3b2a1e');
+    // Sac à dos, tapis roulé
+    g.fillStyle = '#31564f'; g.beginPath(); g.roundRect(41, 43 + bob, 19, 31, 7); g.fill();
+    g.fillStyle = '#24423d'; g.beginPath(); g.roundRect(41, 59 + bob, 13, 14, 4); g.fill();
+    g.fillStyle = '#8c8f86'; g.beginPath(); g.roundRect(43, 36 + bob, 17, 8, 4); g.fill();
+    // Veste, éclairée par devant
+    const coat = g.createLinearGradient(52, 0, 74, 0); coat.addColorStop(0, '#9c2f1b'); coat.addColorStop(1, '#dc5230');
+    g.fillStyle = coat; g.beginPath(); g.moveTo(58, 41 + bob); g.quadraticCurveTo(72, 40 + bob, 73, 52 + bob); g.lineTo(70, 82 + bob); g.lineTo(52, 82 + bob); g.lineTo(54, 50 + bob); g.closePath(); g.fill();
+    limb([[59, 43 + bob], [63, 53 + bob], [58, 66 + bob]], 2.6, '#24423d');
+    arm(a + Math.PI, '#c4452a');
+    // Tête, bonnet
+    g.fillStyle = '#d9a582'; g.beginPath(); g.arc(69, 30 + bob, 8, 0, 7); g.fill();
+    g.fillStyle = '#26384f'; g.beginPath(); g.arc(68, 28 + bob, 9, Math.PI * 0.93, Math.PI * 1.98); g.closePath(); g.fill();
+    g.beginPath(); g.arc(65, 18.5 + bob, 3, 0, 7); g.fill();
   }
   return c;
 }
@@ -141,12 +172,15 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     return { vao, n: idx.length };
   };
   const quad = mesh(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), new Uint32Array([0, 1, 2, 2, 1, 3]));
-  const uv = new Float32Array(NX * NZ * 2), idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
-  for (let k = 0, v = 0, t = 0; k < NZ; k++) for (let i = 0; i < NX; i++, v++) {
-    uv[v * 2] = i / (NX - 1); uv[v * 2 + 1] = k / (NZ - 1);
-    if (i < NX - 1 && k < NZ - 1) { idx.set([v, v + 1, v + NX, v + NX, v + 1, v + NX + 1], t); t += 6; }
-  }
-  const grid = mesh(uv, idx);
+  const sheet = (nx: number, nz: number) => {
+    const uv = new Float32Array(nx * nz * 2), idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    for (let k = 0, v = 0, t = 0; k < nz; k++) for (let i = 0; i < nx; i++, v++) {
+      uv[v * 2] = i / (nx - 1); uv[v * 2 + 1] = k / (nz - 1);
+      if (i < nx - 1 && k < nz - 1) { idx[t++] = v; idx[t++] = v + 1; idx[t++] = v + nx; idx[t++] = v + nx; idx[t++] = v + 1; idx[t++] = v + nx + 1; }
+    }
+    return mesh(uv, idx);
+  };
+  const grid = sheet(720, 460), gridFar = sheet(260, 180); // la seconde pour le reflet
 
   /* ---------- Textures ---------- */
   const texture = (w: number, h: number, half: boolean) => {
@@ -166,11 +200,16 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     return f;
   };
   const MW = 1024, MH = 640; // reflet
-  const land = texture(MAP_W, MAP_H, true), shade = texture(MAP_W, MAP_H, false), mirror = texture(MW, MH, false), text = texture(1, 1, false), sprite = texture(1, 1, false);
-  const landF = target(land), shadeF = target(shade), mirrorF = target(mirror, MW, MH);
+  const map = ([w, h]: readonly [number, number]) => { const land = texture(w, h, true), shade = texture(w, h, false); return { w, h, land, shade, landF: target(land), shadeF: target(shade) }; };
+  const rough = map(MAPS.rough), fine = map(MAPS.fine);
+  let ground = rough;
+  const mirror = texture(MW, MH, false), text = texture(1, 1, false), sprite = texture(1, 1, false);
+  const mirrorF = target(mirror, MW, MH);
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { giveUp(); return () => {}; }
   const fill = (t: WebGLTexture | null, c: HTMLCanvasElement) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); };
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   fill(sprite, hikerSheet());
+  gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 
   /* ---------- État animé ---------- */
   const cam = { x: 0, y: 1.9, z: DIST + 5, yh: 0, end: 0 };
@@ -178,7 +217,7 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
   let grass = SEASONS[stage.month][1], wood = SEASONS[stage.month][2], snowing = SNOWING[stage.month];
   let sky: V3[] = [], skyGoal: V3[] = [], night = 0, nightGoal = 0;
   let ink = 0, slide = 0, titleShown = '', mx = 0, my = 0, px = 0, py = 0;
-  let raf = 0, last = 0, W = 0, H = 0, quality = 1, slow = 0, baked = '', first = true, visible = true;
+  let raf = 0, last = 0, W = 0, H = 0, quality = 1, slow = 0, roughKey = '', fineKey = '', step = 0, first = true, visible = true;
   const drawnText = document.createElement('canvas');
 
   const readSky = () => {
@@ -212,18 +251,19 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     const vh = innerHeight, h = stageHeight(stage.view, W, vh), small = W <= 700, half = halfWidth();
     if (stage.view === 'sky') return { x: 0, y: 5.5, z: DIST, yh: vh * 1.06, end: h };
     if (stage.view === 'lock') return { x: 0, y: 1.5, z: DIST + 2.5, yh: vh * 0.6, end: h };
-    if (stage.view === 'band') return { x: [-1.4, 1.2, 0, 2][stage.seat % 4] * (small ? 0.3 : 1), y: 1.15 + (stage.seat % 3) * 0.2, z: DIST - 1.2, yh: h * 0.92, end: h };
+    if (stage.view === 'band') return { x: [-1.4, 1.2, 0, 2][stage.seat % 4] * (small ? 0.3 : 1), y: 1.15 + (stage.seat % 3) * 0.2, z: DIST - 1.2, yh: h * 1.03, end: h };
     const yh = h * (small ? 0.62 : 0.545);
     if (stage.focus !== null) {
       // Le sommet choisi vient à gauche : la fiche de la journée occupe la droite.
-      const x = dayX(stage.focus, half), F = focal();
-      return { x: x + (small ? 0 : (W * 0.16 * NEAR_DIST) / F), y: 0.85, z: NEAR_DIST, yh: h * 0.54, end: h };
+      // Un très haut sommet se regarde d'un peu plus loin, pour garder sa pointe à l'écran.
+      const x = dayX(stage.focus, half), F = focal(), d = Math.max(8.7, ((top(stage.heights[stage.focus]) - 0.85) * F) / (h * 0.3));
+      return { x: x + (small ? 0 : (W * 0.16 * d) / F), y: 0.85, z: d + PZ, yh: h * 0.52, end: h };
     }
     return { x: 0, y: 1.02, z: DIST, yh, end: h };
   };
   const focal = () => stageHeight('calendar', W, innerHeight) * (W <= 700 ? 2.5 : 2.85);
   const halfWidth = () => (W * DIST) / focal() / 2;
-  const dayX = (i: number, half: number) => (((i + 0.5) / shownN) * 2 - 1) * half * 0.97;
+  const dayX = (i: number, half: number) => (((i + 0.5) / shownN) * 2 - 1) * half * 0.97 * ((DIST - PZ) / DIST);
   const wide = () => Math.max(0.42, Math.min(1, halfWidth() / 5));
   const top = (h: number) => 0.05 + h ** 0.8 * TALL * (W <= 700 ? 0.8 : 1);
 
@@ -256,7 +296,7 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     last = now;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    if (w !== W || h !== H) { W = w; H = h; titleDirty = true; baked = ''; }
+    if (w !== W || h !== H) { W = w; H = h; titleDirty = true; }
     const dpr = Math.min(1.5, devicePixelRatio || 1) * quality, bw = Math.round(w * dpr), bh = Math.round(h * dpr);
     if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
 
@@ -290,15 +330,30 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     if (still && moving) moving = false;
 
     /* Terrain et ombres : seulement quand ils changent. */
-    const sun = sunNow(), key = `${days.map(v => v.toFixed(3)).join()}|${halfWidth().toFixed(3)}|${sun.map(v => v.toFixed(2)).join()}`;
+    const sun = sunNow(), shape = `${days.map(v => v.toFixed(3)).join()}|${halfWidth().toFixed(3)}`, key = `${shape}|${sun.map(v => v.toFixed(2)).join()}`;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST);
-    if (key !== baked) {
-      baked = key;
-      gl.viewport(0, 0, MAP_W, MAP_H);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, landF); let pr = use(P.bake);
-      gl.uniform1fv(pr.u('u_day'), days.map(top)); gl.uniform1i(pr.u('u_n'), days.length); gl.uniform1f(pr.u('u_wide'), wide()); draw(quad);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, shadeF); pr = use(P.shade);
-      bind(pr, 'u_land', 0, land); gl.uniform3fv(pr.u('u_sun'), sun); draw(quad);
+    const bake = (m: typeof rough, what: 'land' | 'shade', from: number, to: number) => {
+      gl.viewport(0, 0, m.w, m.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, Math.floor(from * m.h), m.w, Math.ceil((to - from) * m.h) + 1);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, what === 'land' ? m.landF : m.shadeF);
+      const pr = use(what === 'land' ? P.bake : P.shade);
+      if (what === 'land') { gl.uniform1fv(pr.u('u_day'), days.map(top)); gl.uniform1i(pr.u('u_n'), days.length); gl.uniform1f(pr.u('u_wide'), wide()); gl.uniform1f(pr.u('u_trees'), m === fine ? 1 : 0); }
+      else { bind(pr, 'u_land', 0, m.land); gl.uniform3fv(pr.u('u_sun'), sun); }
+      draw(quad); gl.disable(gl.SCISSOR_TEST);
+    };
+    if (fineKey !== key) {
+      // Le soleil seul a bougé : le relief fin reste valable, seules ses ombres se redessinent.
+      const sunOnly = ground === fine && fineKey.startsWith(shape + '|');
+      if (!sunOnly) {
+        if (roughKey !== key) { bake(rough, 'land', 0, 1); bake(rough, 'shade', 0, 1); roughKey = key; step = 0; }
+        ground = rough;
+      }
+      if (still) { bake(fine, 'land', 0, 1); bake(fine, 'shade', 0, 1); ground = fine; fineKey = key; }
+      else if (sunOnly) { bake(fine, 'shade', 0, 1); fineKey = key; }
+      else if (!grow) {
+        const k = step % STRIPS;
+        bake(fine, step < STRIPS ? 'land' : 'shade', k / STRIPS, (k + 1) / STRIPS);
+        if (++step === STRIPS * 2) { ground = fine; fineKey = key; step = 0; }
+      }
     }
 
     const { t, day } = orbNow(), low = 1 - Math.sin(Math.PI * t);
@@ -310,27 +365,28 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
       gl.uniform1f(pr.u('u_night'), night); gl.uniform1f(pr.u('u_ink'), ink); gl.uniform1f(pr.u('u_slide'), slide);
       gl.uniform2f(pr.u('u_orb'), W * (0.06 + 0.88 * t), Math.min(cam.yh, H) * (W <= 700 && stage.view === 'calendar' ? 0.77 : 0.8 - Math.sin(Math.PI * t) * 0.38)); bind(pr, 'u_text', 3, text);
     };
+    const { land, shade } = ground;
     const drawLand = (flip: number) => {
-      const half = halfWidth(), hx = dayX(walk, half) * (1 - 0.2 / cam.z);
+      const half = halfWidth(), hx = cam.x + (dayX(walk, half) - cam.x) * ((cam.z - TRAIL_Z) / (cam.z - PZ));
       let pr = use(P.land);
       bind(pr, 'u_land', 0, land); bind(pr, 'u_shade', 1, shade);
       gl.uniform3fv(pr.u('u_sun'), sun); gl.uniform3fv(pr.u('u_light'), lamp); gl.uniform3fv(pr.u('u_amb'), amb); gl.uniform3fv(pr.u('u_haze'), haze);
       gl.uniform1f(pr.u('u_flip'), flip); gl.uniform1f(pr.u('u_night'), night); gl.uniform1f(pr.u('u_line'), line); gl.uniform1f(pr.u('u_far'), 0.9);
       gl.uniform3fv(pr.u('u_grass'), grass); gl.uniform3fv(pr.u('u_wood'), wood); gl.uniform1f(pr.u('u_trail'), walk < 0 ? -999 : hx);
-      draw(grid);
+      draw(flip > 0 ? grid : gridFar);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       pr = use(P.stand);
       bind(pr, 'u_land', 0, land); bind(pr, 'u_sprite', 2, sprite); gl.uniform1f(pr.u('u_flip'), flip); gl.uniform3fv(pr.u('u_haze'), haze); gl.uniform1f(pr.u('u_night'), night);
-      const size = 0.34;
+      const size = W <= 700 ? 0.32 : 0.38;
       if (stage.hiker && walk >= 0) {
-        gl.uniform1f(pr.u('u_kind'), 0); gl.uniform1f(pr.u('u_frame'), Math.abs(wd) > 0.02 ? Math.floor(now / 70) % 8 : 1);
-        gl.uniform4f(pr.u('u_at'), hx, -1, 0.2, 0); gl.uniform2f(pr.u('u_size'), size, size); draw(quad);
+        gl.uniform1f(pr.u('u_kind'), 0); gl.uniform1f(pr.u('u_frame'), Math.abs(wd) > 0.02 ? Math.floor(now / 75) % 8 : 8);
+        gl.uniform4f(pr.u('u_at'), hx, -1, TRAIL_Z, 0); gl.uniform2f(pr.u('u_size'), size, size); draw(quad);
       }
       gl.uniform1f(pr.u('u_kind'), 1);
       stage.late.forEach((n, i) => {
-        if (!n || !days[i]) return;
+        if (!n || !days[i] || stage.view === 'band') return;
         const s = (0.85 + Math.min(4, n) * 0.16) * (W <= 700 ? 0.6 : 1), y = top(days[i]);
-        gl.uniform4f(pr.u('u_at'), dayX(i, half) + Math.sin(now / 5200 + i) * 0.05, y - s * 0.17, 0.22, 0); gl.uniform2f(pr.u('u_size'), s * 1.25, s * 0.5); draw(quad);
+        gl.uniform4f(pr.u('u_at'), dayX(i, half) + Math.sin(now / 5200 + i) * 0.05, y - s * 0.2, PZ + 0.25, 0); gl.uniform2f(pr.u('u_size'), s * 1.25, s * 0.5); draw(quad);
       });
       gl.depthMask(true); gl.disable(gl.BLEND);
     };
@@ -362,8 +418,8 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     const F = focal(), half = halfWidth();
     const project: Projector = (i, what) => {
       // Le numéro du jour reste à l'aplomb de son sommet : seule sa hauteur est prise au bord de l'eau.
-      const d = cam.z - (what === 'peak' ? 0 : 0.95), y = what === 'peak' ? top(days[i] ?? 0) : 0;
-      return [W / 2 + ((dayX(i, half) - cam.x - px) * F) / cam.z, cam.yh + ((cam.y + py - y) * F) / d];
+      const d = cam.z - (what === 'peak' ? PZ : 0.95), y = what === 'peak' ? top(days[i] ?? 0) : 0;
+      return [W / 2 + ((dayX(i, half) - cam.x - px) * F) / (cam.z - PZ), cam.yh + ((cam.y + py - y) * F) / d];
     };
     watchers.forEach(f => f(project));
     if (first) { first = false; document.documentElement.dataset.drawn = ''; }
@@ -393,7 +449,7 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     removeEventListener('scroll', scrolled); delete document.documentElement.dataset.drawn;
     removeEventListener('pointermove', pointer); document.removeEventListener('visibilitychange', show); canvas.removeEventListener('webglcontextlost', lost);
     for (const pr of Object.values(P)) gl.deleteProgram(pr.p);
-    for (const x of [land, shade, mirror, text, sprite]) gl.deleteTexture(x);
-    for (const x of [landF, shadeF, mirrorF]) gl.deleteFramebuffer(x);
+    for (const x of [rough.land, rough.shade, fine.land, fine.shade, mirror, text, sprite]) gl.deleteTexture(x);
+    for (const x of [rough.landF, rough.shadeF, fine.landF, fine.shadeF, mirrorF]) gl.deleteFramebuffer(x);
   };
 }

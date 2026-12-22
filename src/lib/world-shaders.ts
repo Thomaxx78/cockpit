@@ -5,9 +5,11 @@
 const COMMON = `#version 300 es
 precision highp float;
 uniform vec2 u_res; uniform vec3 u_cam; uniform float u_f; uniform float u_yh; uniform float u_half; uniform float u_time;
-const float ZF = 1.8, ZL = 52., PW = 2.4;
-float zOf(float v) { return ZF - ZL * pow(v, PW); }
-float vOf(float z) { return pow(max(0., (ZF - z) / ZL), 1. / PW); }
+// Plus de la moitié de la texture sert au premier plan (z > -4.5) : c'est là que l'œil regarde.
+const float ZF = 1.8, ZM = -4.5, VM = .58, A = 4.56, B = 41.;
+const float PZ = -1.5; // profondeur des sommets du mois
+float zOf(float v) { float t = max(0., v - VM) / (1. - VM); return v < VM ? ZF + (ZM - ZF) * v / VM : ZM - A * t - B * t * t; }
+float vOf(float z) { return z > ZM ? (ZF - z) / (ZF - ZM) * VM : VM + (1. - VM) * (sqrt(A * A + 4. * B * (ZM - z)) - A) / (2. * B); }
 float hw(float z) { return u_half * (12. - z) / 12. + 3.; }
 vec2 toUv(vec2 p) { return vec2(p.x / hw(p.y) * .5 + .5, vOf(p.y)); }
 vec4 view(vec3 p) {
@@ -21,11 +23,26 @@ float noise(vec2 p) {
 }
 const mat2 R = mat2(.8, .6, -.6, .8);
 float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * noise(p); p = R * p * 2.03; a *= .5; } return s; }
-float ridged(vec2 p) {
-  float s = 0., a = .5, w = 1.;
-  for (int i = 0; i < 7; i++) { float n = 1. - abs(2. * noise(p) - 1.); n *= n; s += a * n * w; w = clamp(n * 1.6, 0., 1.); p = R * p * 2.07; a *= .5; }
-  return s;
+/** Bruit et sa pente. */
+vec3 noised(vec2 p) {
+  vec2 i = floor(p), f = p - i, u = f * f * f * (f * (f * 6. - 15.) + 10.), du = 30. * f * f * (f * (f - 2.) + 1.);
+  float a = hash(i), b = hash(i + vec2(1, 0)), c = hash(i + vec2(0, 1)), d = hash(i + 1.);
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y, du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
 }
+/** Arêtes érodées (0 à 1) : chaque détail s'efface là où la pente est déjà forte, comme sous l'effet de l'eau et de la glace. */
+float alps(vec2 p, int oct) {
+  float s = 0., a = .5, w = 1.; vec2 d = vec2(0.);
+  for (int i = 0; i < oct; i++) {
+    vec3 n = noised(p); float k = 2. * n.x - 1., r = 1. - sqrt(k * k + .0016);
+    d += -sign(k) * 2. * n.yz * a; s += a * r * w / (1. + dot(d, d) * .55); w = clamp(r * 1.5, .25, 1.);
+    p = R * p * 2.03; a *= .5;
+  }
+  return s * 1.35;
+}
+/** Le sentier longe la rive ; aucun arbre ne pousse dessus. */
+float path(vec2 p) { return p.y - .3 - .07 * sin(p.x * 2.3) - .03 * sin(p.x * 6.1 + 1.); }
+/** Où pousse la forêt (0 à 1), hors altitude. */
+float woods(vec2 p) { return smoothstep(.4, .52, fbm(p * 1.5 + 5.)); }
 `;
 
 export const QUAD = `#version 300 es
@@ -34,30 +51,41 @@ in vec2 a_uv; out vec2 v_uv; void main() { v_uv = a_uv; gl_Position = vec4(a_uv 
 /** Relief : normale (xyz) et altitude (w). Un sommet par jour en z = 0, les chaînes lointaines derrière. */
 export const BAKE = COMMON + `
 in vec2 v_uv; out vec4 o;
-uniform float u_day[31]; uniform int u_n; uniform float u_wide;
+uniform float u_day[31]; uniform int u_n; uniform float u_wide; uniform float u_trees;
 float land(vec2 p) {
-  float d = 0., near = 1.;
-  if (p.y > -4.) for (int i = 0; i < u_n; i++) {
-    float H = u_day[i], k = float(i), r = (.3 + H * 1.05) * u_wide;
-    vec2 q = p - vec2(((k + .5) / float(u_n) * 2. - 1.) * u_half * .97, 0.);
-    float l = length(q * vec2(1., .8)) / r;
-    if (l > 1.4) continue;
-    l *= 1. + .17 * cos(atan(q.y, q.x) * (4. + mod(k, 3.)) + k * 1.7 + l * 2.2);
-    float v = H * pow(max(0., 1. - l), 1.2);
-    if (v > d) { d = v; near = l; }
+  float d = 0., near = 1., big = 0.;
+  if (p.y > -5.) {
+    float warp = alps(p * .85 + 2.3, 5);
+    for (int i = 0; i < u_n; i++) {
+      float H = u_day[i], r = (.42 + H * 1.12) * u_wide;
+      vec2 q = p - vec2(((float(i) + .5) / float(u_n) * 2. - 1.) * u_half * .97 * (12. - PZ) / 12., PZ);
+      float l = length(q * vec2(1., .92)) / r;
+      if (l > 1.6) continue;
+      // Les éperons rocheux partent du sommet : ils déforment le cône sans déplacer sa pointe.
+      l *= 1. + (.52 - warp) * 1.25 * smoothstep(0., .5, l);
+      float c = max(0., 1. - l), v = H * (c * c * .45 + c * .55);
+      if (v > d) { d = v; near = l; big = H; }
+    }
+    // L'érosion ne fait que creuser : l'altitude du sommet reste celle de la journée.
+    float cuts = 1. - alps(p * 2.1 + 7., 8);
+    d -= min(d * .72, cuts * big * .5 * smoothstep(0., .3, near) * smoothstep(1.05, .5, near) + cuts * .05 * step(.01, d));
   }
-  d *= 1. + (ridged(p * 2.3 + 7.) - .42) * 1.1 * smoothstep(0., .3, near);
-  d *= smoothstep(1.15, .35, p.y);
-  float shore = smoothstep(1., .3, p.y + (noise(vec2(p.x * 1.4, 3.)) - .5) * .55);
-  float roll = .03 + .17 * fbm(p * 1.5) + .1 * ridged(p * 1.1);
-  float h = mix(-.3, roll, shore) + d;
-  h += smoothstep(-2.4, -8., p.y) * 1.35 * pow(ridged(p * .27 + 3.1), 1.25);
-  h += smoothstep(-12., -30., p.y) * 3.7 * pow(ridged(p * .1 + 11.7), 1.5);
+  d *= smoothstep(.5, -.55, p.y); // la rive reste praticable : le sentier y passe
+  float shore = smoothstep(1.05, .1, p.y + (noise(vec2(p.x * 1.4, 3.)) - .5) * .5);
+  float hills = .015 + .3 * fbm(p * .9 + 1.) * smoothstep(1., -1.2, p.y) + .09 * alps(p * 1.6, 5);
+  float h = mix(-.3, hills, shore) + d;
+  h += smoothstep(-3.4, -9., p.y) * 1.05 * pow(alps(p * .3 + 3.1, 8), 1.3);
+  h += smoothstep(-12., -28., p.y) * 2.35 * pow(alps(p * .105 + 11.7, 8), 1.45);
+  // Sapins : de vraies petites pointes, visibles en silhouette et dans les ombres
+  if (u_trees > .5 && p.y > -6.) {
+    vec2 g = p * vec2(27., 24.), c = floor(g); float s = hash(c), t = length(g - c - .5 - .5 * (vec2(hash(c + 3.), hash(c + 7.)) - .5));
+    h += (.055 + .05 * s) * max(0., 1. - t * 2.1) * step(.22, s) * woods(p) * smoothstep(.05, .1, abs(path(p))) * smoothstep(.03, .07, h) * smoothstep(.62, .42, h + (s - .5) * .2);
+  }
   return h;
 }
 void main() {
   float z = zOf(v_uv.y); vec2 p = vec2((v_uv.x * 2. - 1.) * hw(z), z);
-  float e = .012 + max(0., -z) * .0035, h = land(p);
+  float e = .006 + max(0., -z) * .0028, h = land(p);
   vec3 n = normalize(vec3(h - land(p + vec2(e, 0.)), e, h - land(p + vec2(0., e))));
   o = vec4(n, h);
 }`;
@@ -67,15 +95,15 @@ export const SHADE = COMMON + `
 in vec2 v_uv; out vec4 o; uniform sampler2D u_land; uniform vec3 u_sun;
 void main() {
   float z = zOf(v_uv.y); vec2 p = vec2((v_uv.x * 2. - 1.) * hw(z), z);
-  float h = texture(u_land, v_uv).w, lit = 1., t = .03 + max(0., -z) * .008, avg = 0.;
-  for (int i = 0; i < 30; i++) {
+  float h = texture(u_land, v_uv).w, lit = 1., t = .018 + max(0., -z) * .008, avg = 0.;
+  for (int i = 0; i < 34; i++) {
     vec3 q = vec3(p.x, h, p.y) + u_sun * t; vec2 uv = toUv(q.xz);
     if (uv.x < 0. || uv.x > 1. || q.z > ZF) break;
     lit = min(lit, .5 + (q.y - texture(u_land, uv).w) * 7. / (t + .12)); t *= 1.17;
   }
   float r = .16 + max(0., -z) * .03;
   for (int i = 0; i < 8; i++) { float a = float(i) * .785; avg += texture(u_land, toUv(p + vec2(cos(a), sin(a)) * r)).w; }
-  o = vec4(clamp(lit, 0., 1.), clamp(1. - (avg / 8. - h) / r * 1.1, .25, 1.), 0., 1.);
+  o = vec4(clamp(lit, 0., 1.), clamp(1. - (avg / 8. - h) / r * 1.3, .18, 1.), 0., 1.);
 }`;
 
 /** Ciel : couleurs de l'heure, astre, étoiles, aurore, voiles de nuages, et le titre, planté derrière les montagnes. */
@@ -116,27 +144,36 @@ uniform float u_line; uniform vec3 u_grass; uniform vec3 u_wood; uniform float u
 void main() {
   if (v_p.y < -.02) discard;
   vec4 L = texture(u_land, v_uv); vec3 n = normalize(L.xyz); vec2 S = texture(u_shade, v_uv).xy;
-  float h = v_p.y, d = u_cam.z - v_p.z, far = smoothstep(1.5, 9., -v_p.z);
-  vec2 g = vec2(v_p.x + v_p.z * .35, v_p.z * .8 - h * 1.2); float fine = noise(g * 34.), mid = noise(g * 6.); // suit la pente : pas de coulures
-  // Roche, prairie, forêt, neige : la limite de la neige suit la saison du mois affiché.
-  vec3 c = mix(vec3(.2, .195, .2), vec3(.36, .335, .32), noise(vec2(h * 15. + mid * 2., v_p.x * .7))) * (.82 + .36 * fine);
-  float line = u_line + far * u_far, soft = smoothstep(.45, .72, n.y);
-  c = mix(c, u_grass * (.75 + .5 * mid), soft * smoothstep(line + .15, line - .35, h));
-  float tree = smoothstep(.5 + far * 1.1, .2 + far * .7, h + (mid - .5) * .25) * smoothstep(.4, .5, fbm(v_p.xz * 2.1 + 5.) + (fine - .5) * .06) * smoothstep(.3, .5, n.y) * smoothstep(.02, .07, h);
-  c = mix(c, u_wood * (.45 + 1.1 * fine), tree * .9);
-  float snow = smoothstep(line - .16, line + .16, h + (mid - .5) * .4) * smoothstep(.27, .5, n.y + (fine - .5) * .07);
-  c = mix(c, vec3(.74, .79, .88) * (.86 + .2 * mid), snow * (1. - tree * .62));
-  c = mix(c, vec3(.3, .29, .27), smoothstep(.05, .0, h) * .7);
-  float lit = pow(max(0., dot(n, u_sun)), 1.35) * S.x;
-  c *= u_light * lit * 1.25 + u_amb * (.4 + .6 * n.y) * S.y * .62;
-  c = pow(c / (c + .62) * 1.42, vec3(1. / 2.2));
-  // Sentier parcouru, du début du mois à aujourd'hui
-  float w = v_p.z - .2 - .05 * sin(v_p.x * 5.), dash = smoothstep(.12, .2, abs(fract(v_p.x * 7.) - .5)); w = abs(w) / max(fwidth(w), .0012);
-  c = mix(c, vec3(.9, .16, .08), smoothstep(1.7, .9, w) * dash * step(v_p.x, u_trail) * step(.03, h));
+  float h = v_p.y, d = u_cam.z - v_p.z, far = smoothstep(2.5, 10., -v_p.z);
+  // Coordonnées qui suivent la paroi : le grain de la roche ne s'étire pas dans les pentes.
+  vec2 g = abs(n.x) > abs(n.z) ? vec2(v_p.z, h) : vec2(v_p.x, h); g = mix(v_p.xz, g, step(n.y, .62));
+  float zoom = mix(1., .3, far), fine = noise(g * 62. * zoom), mid = fbm(g * 8. * zoom), grain = noise(g * 140. * zoom);
+  float steep = 1. - n.y;
+  n = normalize(n + vec3(noise(g * 44. * zoom + 3.) - .5, 0., noise(g * 44. * zoom + 19.) - .5) * mix(.16, .55, smoothstep(.2, .5, steep)));
+  // Roche litée, prairie, forêt, neige : la limite de la neige suit la saison du mois affiché.
+  float bed = noise(vec2(h * 19. + v_p.x * 1.6 + mid * 3.5, 1.));
+  vec3 c = mix(vec3(.105, .105, .118), vec3(.3, .275, .25), bed * .55 + mid * .5) * (.7 + .6 * grain);
+  float line = u_line + far * u_far;
+  c = mix(c, u_grass * (.5 + .55 * mid + .25 * fine), smoothstep(.42, .24, steep + (mid - .5) * .25) * smoothstep(line + .2, line - .4, h));
+  float tree = woods(v_p.xz) * smoothstep(.05, .1, abs(path(v_p.xz))) * smoothstep(.66, .4, h + (mid - .5) * .3) * smoothstep(.025, .05, h) * (1. - far);
+  tree = max(tree, far * smoothstep(1.25, .7, h + (mid - .5) * .5) * smoothstep(.36, .5, fbm(v_p.xz * .9)) * .85);
+  float hold = 1. - smoothstep(.36, .56, steep + (mid - .5) * .34 - (S.y - .62) * .22 + (fine - .5) * .08);
+  float snow = smoothstep(line - .14, line + .14, h + (mid - .5) * .5) * hold;
+  c = mix(c, vec3(.8, .845, .92), snow);
+  // Dans la forêt, la neige ne reste que sur la pointe des branches.
+  c = mix(c, u_wood * (.35 + .9 * fine) + snow * smoothstep(.62, .9, fine) * .32, tree * .93);
+  c = mix(c, vec3(.17, .165, .16), smoothstep(.035, .0, h) * .8);
+  float lit = max(0., dot(n, u_sun)) * S.x;
+  c *= u_light * lit * 1.75 + u_amb * (.45 + .55 * n.y) * S.y * .8;
+  c = pow(1. - exp(-c * 1.3), vec3(1. / 2.2));
+  // Trace de pas, du début du mois à aujourd'hui : neige tassée en hiver, terre battue en été
+  float w = path(v_p.xz), side = sign(w) * .5, foot = length(vec2(fract(v_p.x * 11. + side * .5) - .5, (abs(w) - .009) * 52.) * vec2(1.5, 1.));
+  float worn = smoothstep(.034, .012, abs(w)) * .38 + smoothstep(.55, .3, foot) * .42;
+  c = mix(c, mix(vec3(.36, .27, .19), vec3(.34, .42, .56), snow) * mix(1., .5, u_night), worn * step(v_p.x, u_trail) * step(.012, h) * (1. - far));
   // L'air : les lointains prennent la couleur de l'horizon, la brume dort dans les vallées
-  float air = 1. - exp(-max(0., d - 11.) * .047);
-  float mist = exp(-max(0., h) * 2.3) * smoothstep(12., 17., d) * (.5 + .6 * fbm(vec2(v_p.x * .5 + u_time * .04, v_p.z * .4)));
-  c = mix(c, u_haze, clamp(air * .8 + mist * .6, 0., .95));
+  float air = 1. - exp(-max(0., d - 13.) * .036);
+  float mist = exp(-max(0., h) * 2.3) * smoothstep(14.5, 20., d) * (.5 + .6 * fbm(vec2(v_p.x * .5 + u_time * .04, v_p.z * .4)));
+  c = mix(c, u_haze, clamp(air * .74 + mist * .55, 0., .95));
   o = vec4(c, 1.);
 }`;
 
@@ -170,7 +207,7 @@ void main() {
 export const STAND_FRAG = COMMON + `
 in vec2 v_uv; in vec2 v_q; out vec4 o; uniform sampler2D u_sprite; uniform float u_kind; uniform float u_frame; uniform vec3 u_haze; uniform float u_night;
 void main() {
-  if (u_kind < .5) { float a = texture(u_sprite, vec2((v_uv.x + u_frame) / 8., 1. - v_uv.y)).a; o = vec4(vec3(.93, .2, .1) * a, a); return; }
+  if (u_kind < .5) { vec4 s = texture(u_sprite, vec2((v_uv.x + u_frame) / 9., 1. - v_uv.y)); o = vec4(s.rgb * mix(vec3(1.), vec3(.42, .5, .72), u_night), s.a); return; }
   vec2 p = v_uv * 2. - 1.; float n = fbm(v_uv * vec2(4.5, 3.) + v_q * 3. + vec2(u_time * .06, 0.));
   float a = smoothstep(.12, .62, (1. - dot(p * vec2(1., 1.15), p * vec2(1., 1.15))) * (.35 + n * 1.25) - .14) * .93;
   vec3 c = mix(vec3(.23, .27, .34), mix(vec3(.72, .77, .84), u_haze, .3), smoothstep(-.5, .75, p.y + (n - .5) * 1.7)) * mix(1., .5, u_night);
