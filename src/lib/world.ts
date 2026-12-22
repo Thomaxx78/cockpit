@@ -1,6 +1,6 @@
 import { prefersReducedMotion } from './motion';
 import {
-  BAKE, FRONT_FRAG, LAKE_FRAG, LAKE_VERT, LAND_FRAG, LAND_VERT, QUAD, SHADE, SKY_FRAG, STAND_FRAG, STAND_VERT,
+  BAKE, FRONT_FRAG, LAKE_FRAG, LAKE_VERT, LAND_FRAG, LAND_VERT, QUAD, SHADE, SKY_FRAG, STAND_VERT, CLOUD_FRAG, HIKER_FRAG,
 } from './world-shaders';
 
 /* ---------- Le paysage ----------
@@ -85,51 +85,6 @@ function orbNow() {
 const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
 const hex = (s: string): V3 => { const n = parseInt(s.trim().slice(1), 16); return Number.isNaN(n) ? [0.2, 0.4, 0.7] : [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 
-/** Le randonneur : huit pas de marche, puis la pose d'arrêt. Dessiné une fois dans une planche de 9 cases. */
-function hikerSheet() {
-  const c = document.createElement('canvas'), N = 128; c.width = N * 9; c.height = N;
-  const g = c.getContext('2d')!;
-  g.lineCap = g.lineJoin = 'round';
-  type P = [number, number];
-  const limb = (pts: P[], w: number, color: string) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
-  /** Articulation entre deux points, pliée du côté `way`. */
-  const joint = ([ax, ay]: P, [bx, by]: P, l: number, way: number): P => {
-    const dx = bx - ax, dy = by - ay, d = Math.min(l * 1.99, Math.hypot(dx, dy)), h = Math.sqrt(l * l - (d * d) / 4), k = Math.hypot(dx, dy) || 1;
-    return [(ax + bx) / 2 + (dy / k) * h * way, (ay + by) / 2 - (dx / k) * h * way];
-  };
-  for (let i = 0; i < 9; i++) {
-    g.setTransform(1, 0, 0, 1, i * N, 0);
-    const walk = i < 8, a = (i / 8) * Math.PI * 2, bob = walk ? Math.abs(Math.sin(a)) * 2 : 0;
-    const shadow = g.createRadialGradient(62, 0, 2, 62, 0, 26);
-    shadow.addColorStop(0, 'rgb(10 20 40 / .5)'); shadow.addColorStop(1, 'rgb(10 20 40 / 0)');
-    g.save(); g.translate(0, 121); g.scale(1, 0.18); g.fillStyle = shadow; g.beginPath(); g.arc(62, 0, 26, 0, 7); g.fill(); g.restore();
-    const hip: P = [60, 77 + bob], neck: P = [65, 41 + bob];
-    const foot = (p: number): P => (walk ? [60 + Math.sin(p) * 17, 117 - Math.max(0, Math.cos(p)) * 9] : [p ? 55 : 66, 117]);
-    const leg = (p: number, cloth: string, boot: string) => { const f = foot(p); limb([hip, joint(hip, f, 21, 1), f], 10, cloth); limb([[f[0] - 1, f[1]], [f[0] + 6, f[1] + 1]], 7, boot); };
-    const arm = (p: number, sleeve: string) => {
-      const s: P = [neck[0] - 1, neck[1] + 7], h: P = walk ? [70 + Math.sin(p) * 13, 66 + bob] : [78, 66];
-      limb([h, [h[0] + (walk ? Math.sin(p) * 5 : 3), 119]], 1.8, '#c9ced6'); // bâton
-      limb([s, joint(s, h, 14, -1), h], 7.5, sleeve); g.fillStyle = '#23272f'; g.beginPath(); g.arc(h[0], h[1], 3.6, 0, 7); g.fill();
-    };
-    arm(a, '#8f2a18'); leg(a + Math.PI, '#1d2530', '#191512');
-    leg(a, '#2c3746', '#3b2a1e');
-    // Sac à dos, tapis roulé
-    g.fillStyle = '#31564f'; g.beginPath(); g.roundRect(41, 43 + bob, 19, 31, 7); g.fill();
-    g.fillStyle = '#24423d'; g.beginPath(); g.roundRect(41, 59 + bob, 13, 14, 4); g.fill();
-    g.fillStyle = '#8c8f86'; g.beginPath(); g.roundRect(43, 36 + bob, 17, 8, 4); g.fill();
-    // Veste, éclairée par devant
-    const coat = g.createLinearGradient(52, 0, 74, 0); coat.addColorStop(0, '#9c2f1b'); coat.addColorStop(1, '#dc5230');
-    g.fillStyle = coat; g.beginPath(); g.moveTo(58, 41 + bob); g.quadraticCurveTo(72, 40 + bob, 73, 52 + bob); g.lineTo(70, 82 + bob); g.lineTo(52, 82 + bob); g.lineTo(54, 50 + bob); g.closePath(); g.fill();
-    limb([[59, 43 + bob], [63, 53 + bob], [58, 66 + bob]], 2.6, '#24423d');
-    arm(a + Math.PI, '#c4452a');
-    // Tête, bonnet
-    g.fillStyle = '#d9a582'; g.beginPath(); g.arc(69, 30 + bob, 8, 0, 7); g.fill();
-    g.fillStyle = '#26384f'; g.beginPath(); g.arc(68, 28 + bob, 9, Math.PI * 0.93, Math.PI * 1.98); g.closePath(); g.fill();
-    g.beginPath(); g.arc(65, 18.5 + bob, 3, 0, 7); g.fill();
-  }
-  return c;
-}
-
 export function mountWorld(canvas: HTMLCanvasElement): () => void {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'low-power' })!;
   const giveUp = () => { worldOk = false; delete document.documentElement.dataset.world; delete document.documentElement.dataset.drawn; fallback.forEach(f => f()); };
@@ -148,7 +103,7 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     return { p, u: n => { if (!seen.has(n)) seen.set(n, gl.getUniformLocation(p, n)); return seen.get(n)!; } };
   };
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
-  const P: Record<'bake' | 'shade' | 'sky' | 'land' | 'lake' | 'stand' | 'front', Prog> = { bake: make(QUAD, BAKE), shade: make(QUAD, SHADE), sky: make(QUAD, SKY_FRAG), land: make(LAND_VERT, LAND_FRAG), lake: make(LAKE_VERT, LAKE_FRAG), stand: make(STAND_VERT, STAND_FRAG), front: make(QUAD, FRONT_FRAG) };
+  const P: Record<'bake' | 'shade' | 'sky' | 'land' | 'lake' | 'cloud' | 'hiker' | 'front', Prog> = { bake: make(QUAD, BAKE), shade: make(QUAD, SHADE), sky: make(QUAD, SKY_FRAG), land: make(LAND_VERT, LAND_FRAG), lake: make(LAKE_VERT, LAKE_FRAG), cloud: make(STAND_VERT, CLOUD_FRAG), hiker: make(STAND_VERT, HIKER_FRAG), front: make(QUAD, FRONT_FRAG) };
   /** Les shaders se compilent à côté : l'appli répond déjà, le paysage arrive quand il est prêt. */
   let built = false;
   const build = () => {
@@ -203,20 +158,17 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
   const map = ([w, h]: readonly [number, number]) => { const land = texture(w, h, true), shade = texture(w, h, false); return { w, h, land, shade, landF: target(land), shadeF: target(shade) }; };
   const rough = map(MAPS.rough), fine = map(MAPS.fine);
   let ground = rough;
-  const mirror = texture(MW, MH, false), text = texture(1, 1, false), sprite = texture(1, 1, false);
+  const mirror = texture(MW, MH, false), text = texture(1, 1, false);
   const mirrorF = target(mirror, MW, MH);
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { giveUp(); return () => {}; }
   const fill = (t: WebGLTexture | null, c: HTMLCanvasElement) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); };
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  fill(sprite, hikerSheet());
-  gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 
   /* ---------- État animé ---------- */
   const cam = { x: 0, y: 1.9, z: DIST + 5, yh: 0, end: 0 };
   let days = stage.heights.map(() => 0), shownN = days.length, walk = -1, line = SEASONS[stage.month][0];
   let grass = SEASONS[stage.month][1], wood = SEASONS[stage.month][2], snowing = SNOWING[stage.month];
   let sky: V3[] = [], skyGoal: V3[] = [], night = 0, nightGoal = 0;
-  let ink = 0, slide = 0, titleShown = '', mx = 0, my = 0, px = 0, py = 0;
+  let stride = 0, pace = 0, ink = 0, slide = 0, titleShown = '', mx = 0, my = 0, px = 0, py = 0;
   let raf = 0, last = 0, W = 0, H = 0, quality = 1, slow = 0, roughKey = '', fineKey = '', step = 0, first = true, visible = true;
   const drawnText = document.createElement('canvas');
 
@@ -317,6 +269,9 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     sky = sky.map((c, i) => mixTo(c, skyGoal[i], ease(500))); night += (nightGoal - night) * ease(500);
     px += (mx * 0.22 - px) * ease(500); py += (my * 0.1 - py) * ease(500);
     const wd = stage.walked - walk; if (Math.abs(wd) > 0.01) { walk += still ? wd : Math.sign(wd) * Math.min(Math.abs(wd), dt * Math.max(0.004, Math.abs(wd) * 0.0016)); moving = true; }
+    // La foulée suit la vitesse, puis il se pose.
+    const going = Math.abs(wd) > 0.15 && !still ? 1 : 0;
+    pace += (going - pace) * ease(140); if (pace < 0.01) pace = going; else { stride = (stride + dt * 0.0085) % (Math.PI * 2); moving = true; }
     if (grow) moving = true;
 
     /* Titre : l'ancien s'efface, le nouveau arrive. */
@@ -371,18 +326,22 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
       let pr = use(P.land);
       bind(pr, 'u_land', 0, land); bind(pr, 'u_shade', 1, shade);
       gl.uniform3fv(pr.u('u_sun'), sun); gl.uniform3fv(pr.u('u_light'), lamp); gl.uniform3fv(pr.u('u_amb'), amb); gl.uniform3fv(pr.u('u_haze'), haze);
-      gl.uniform1f(pr.u('u_flip'), flip); gl.uniform1f(pr.u('u_night'), night); gl.uniform1f(pr.u('u_line'), line); gl.uniform1f(pr.u('u_far'), 0.9);
+      gl.uniform1f(pr.u('u_flip'), flip); gl.uniform1f(pr.u('u_night'), night); gl.uniform1f(pr.u('u_line'), line); gl.uniform1f(pr.u('u_far'), 0.9); gl.uniform1f(pr.u('u_fine'), ground === fine ? 1 : 0);
       gl.uniform3fv(pr.u('u_grass'), grass); gl.uniform3fv(pr.u('u_wood'), wood); gl.uniform1f(pr.u('u_trail'), walk < 0 ? -999 : hx);
+      const size = W <= 700 ? 0.34 : 0.42, there = stage.hiker && walk >= 0;
+      gl.uniform3f(pr.u('u_man'), hx, TRAIL_Z, there ? size * 0.9 : 0);
       draw(flip > 0 ? grid : gridFar);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      pr = use(P.stand);
-      bind(pr, 'u_land', 0, land); bind(pr, 'u_sprite', 2, sprite); gl.uniform1f(pr.u('u_flip'), flip); gl.uniform3fv(pr.u('u_haze'), haze); gl.uniform1f(pr.u('u_night'), night);
-      const size = W <= 700 ? 0.32 : 0.38;
-      if (stage.hiker && walk >= 0) {
-        gl.uniform1f(pr.u('u_kind'), 0); gl.uniform1f(pr.u('u_frame'), Math.abs(wd) > 0.02 ? Math.floor(now / 75) % 8 : 8);
+      if (there) {
+        pr = use(P.hiker);
+        bind(pr, 'u_land', 0, land); gl.uniform1f(pr.u('u_flip'), flip);
+        gl.uniform3fv(pr.u('u_sun'), sun); gl.uniform3fv(pr.u('u_light'), lamp); gl.uniform3fv(pr.u('u_amb'), amb);
+        gl.uniform1f(pr.u('u_phase'), stride); gl.uniform1f(pr.u('u_go'), pace);
+        gl.uniform1f(pr.u('u_pix'), (2 * (cam.z - TRAIL_Z)) / (focal() * size * dpr)); // un pixel, à l'échelle du personnage
         gl.uniform4f(pr.u('u_at'), hx, -1, TRAIL_Z, 0); gl.uniform2f(pr.u('u_size'), size, size); draw(quad);
       }
-      gl.uniform1f(pr.u('u_kind'), 1);
+      pr = use(P.cloud);
+      bind(pr, 'u_land', 0, land); gl.uniform1f(pr.u('u_flip'), flip); gl.uniform3fv(pr.u('u_haze'), haze); gl.uniform1f(pr.u('u_night'), night);
       stage.late.forEach((n, i) => {
         if (!n || !days[i] || stage.view === 'band') return;
         const s = (0.85 + Math.min(4, n) * 0.16) * (W <= 700 ? 0.6 : 1), y = top(days[i]);
@@ -449,7 +408,7 @@ export function mountWorld(canvas: HTMLCanvasElement): () => void {
     removeEventListener('scroll', scrolled); delete document.documentElement.dataset.drawn;
     removeEventListener('pointermove', pointer); document.removeEventListener('visibilitychange', show); canvas.removeEventListener('webglcontextlost', lost);
     for (const pr of Object.values(P)) gl.deleteProgram(pr.p);
-    for (const x of [rough.land, rough.shade, fine.land, fine.shade, mirror, text, sprite]) gl.deleteTexture(x);
+    for (const x of [rough.land, rough.shade, fine.land, fine.shade, mirror, text]) gl.deleteTexture(x);
     for (const x of [rough.landF, rough.shadeF, fine.landF, fine.shadeF, mirrorF]) gl.deleteFramebuffer(x);
   };
 }

@@ -140,7 +140,7 @@ void main() {
 export const LAND_FRAG = COMMON + `
 in vec2 v_uv; in vec3 v_p; out vec4 o;
 uniform sampler2D u_land; uniform sampler2D u_shade; uniform vec3 u_sun; uniform vec3 u_light; uniform vec3 u_amb; uniform vec3 u_haze; uniform float u_flip; uniform float u_night;
-uniform float u_line; uniform vec3 u_grass; uniform vec3 u_wood; uniform float u_trail; uniform float u_far;
+uniform float u_line; uniform vec3 u_grass; uniform vec3 u_wood; uniform vec3 u_man; uniform float u_fine; uniform float u_trail; uniform float u_far;
 void main() {
   if (v_p.y < -.02) discard;
   vec4 L = texture(u_land, v_uv); vec3 n = normalize(L.xyz); vec2 S = texture(u_shade, v_uv).xy;
@@ -161,9 +161,12 @@ void main() {
   float snow = smoothstep(line - .14, line + .14, h + (mid - .5) * .5) * hold;
   c = mix(c, vec3(.8, .845, .92), snow);
   // Dans la forêt, la neige ne reste que sur la pointe des branches.
-  c = mix(c, u_wood * (.35 + .9 * fine) + snow * smoothstep(.62, .9, fine) * .32, tree * .93);
+  c = mix(c, u_wood * (.35 + .9 * fine) + snow * smoothstep(.62, .9, fine) * .32 * u_fine, tree * .93);
   c = mix(c, vec3(.17, .165, .16), smoothstep(.035, .0, h) * .8);
-  float lit = max(0., dot(n, u_sun)) * S.x;
+  // Ombre portée du randonneur, couchée à l'opposé du soleil
+  vec2 away = -normalize(u_sun.xz), to = v_p.xz - u_man.xy; float along = clamp(dot(to, away), 0., u_man.z * 1.3);
+  float man = smoothstep(u_man.z * .13, u_man.z * .05, length(to - away * along)) * .75 * step(.001, u_man.z);
+  float lit = max(0., dot(n, u_sun)) * S.x * (1. - man);
   c *= u_light * lit * 1.75 + u_amb * (.45 + .55 * n.y) * S.y * .8;
   c = pow(1. - exp(-c * 1.3), vec3(1. / 2.2));
   // Trace de pas, du début du mois à aujourd'hui : neige tassée en hiver, terre battue en été
@@ -197,20 +200,97 @@ void main() {
   o = vec4(c, 1.);
 }`;
 
-/** Éléments debout : randonneur (kind 0) et nuages des jours en retard (kind 1). */
+/** Éléments debout, face à la caméra : le randonneur et les nuages des jours en retard. */
 export const STAND_VERT = COMMON + `
 in vec2 a_uv; out vec2 v_uv; out vec2 v_q; uniform sampler2D u_land; uniform vec4 u_at; uniform vec2 u_size; uniform float u_flip;
 void main() {
   float y = u_at.y < -.5 ? texture(u_land, toUv(u_at.xz)).w : u_at.y;
   v_uv = a_uv; v_q = vec2(u_at.x, 0.); gl_Position = view(vec3(u_at.x + (a_uv.x - .5) * u_size.x, (y + a_uv.y * u_size.y) * u_flip, u_at.z));
 }`;
-export const STAND_FRAG = COMMON + `
-in vec2 v_uv; in vec2 v_q; out vec4 o; uniform sampler2D u_sprite; uniform float u_kind; uniform float u_frame; uniform vec3 u_haze; uniform float u_night;
+export const CLOUD_FRAG = COMMON + `
+in vec2 v_uv; in vec2 v_q; out vec4 o; uniform vec3 u_haze; uniform float u_night;
 void main() {
-  if (u_kind < .5) { vec4 s = texture(u_sprite, vec2((v_uv.x + u_frame) / 9., 1. - v_uv.y)); o = vec4(s.rgb * mix(vec3(1.), vec3(.42, .5, .72), u_night), s.a); return; }
   vec2 p = v_uv * 2. - 1.; float n = fbm(v_uv * vec2(4.5, 3.) + v_q * 3. + vec2(u_time * .06, 0.));
   float a = smoothstep(.12, .62, (1. - dot(p * vec2(1., 1.15), p * vec2(1., 1.15))) * (.35 + n * 1.25) - .14) * .93;
   vec3 c = mix(vec3(.23, .27, .34), mix(vec3(.72, .77, .84), u_haze, .3), smoothstep(-.5, .75, p.y + (n - .5) * 1.7)) * mix(1., .5, u_night);
+  o = vec4(c * a, a);
+}`;
+
+/** Le randonneur : un volume (champ de distance) de 1,80 m, animé par sa marche et éclairé par le soleil du paysage. */
+export const HIKER_FRAG = COMMON + `
+in vec2 v_uv; in vec2 v_q; out vec4 o;
+uniform vec3 u_sun; uniform vec3 u_light; uniform vec3 u_amb; uniform float u_phase; uniform float u_go; uniform float u_pix;
+vec3 hipL, hipR, kneeL, kneeR, footL, footR, armL, armR, elbL, elbR, handL, handR; float bob;
+float cone(vec3 p, vec3 a, vec3 b, float r, float s) { vec3 q = p - a, d = b - a; float h = clamp(dot(q, d) / dot(d, d), 0., 1.); return length(q - d * h) - mix(r, s, h); }
+float box(vec3 p, vec3 b, float r) { vec3 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
+float melt(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+vec3 bend(vec3 a, vec3 b, float l, float way) { vec3 d = b - a; float n = min(length(d), l * 1.995); return (a + b) * .5 + normalize(vec3(-d.y, d.x, 0.)) * sqrt(max(0., l * l - n * n * .25)) * way; }
+void leg(float p, float z, out vec3 hip, out vec3 knee, out vec3 foot) {
+  hip = vec3(0., .93 - bob, z);
+  foot = mix(vec3(z * .9, .09, z * 1.15), vec3(sin(p) * .31, .09 + max(0., cos(p)) * .13, z * .8), u_go);
+  knee = bend(hip, foot, .435, 1.);
+}
+void arm(float p, float z, out vec3 sh, out vec3 el, out vec3 ha) {
+  sh = vec3(.045, 1.43 - bob, z); ha = mix(vec3(.3, 1.08, z * 1.25), vec3(.2 + sin(p) * .2, 1.07 - bob + abs(sin(p)) * .04, z * 1.15), u_go);
+  el = bend(sh, ha, .27, -1.);
+}
+vec2 near(vec2 a, float d, float m) { return d < a.x ? vec2(d, m) : a; }
+vec2 man(vec3 p) {
+  vec3 b = p + vec3(0., bob, 0.);
+  // Veste : buste, épaules, bas évasé
+  float coat = cone(b * vec3(1., 1., .82), vec3(.0, .98, 0.), vec3(.035, 1.36, 0.), .148, .15);
+  coat = melt(coat, cone(b, vec3(.04, 1.42, -.12), vec3(.04, 1.42, .12), .075, .075), .1);
+  coat = melt(coat, cone(p, armL, elbL, .066, .054), .05); coat = min(coat, cone(p, elbL, handL, .054, .042));
+  coat = melt(coat, cone(p, armR, elbR, .066, .054), .05); coat = min(coat, cone(p, elbR, handR, .054, .042));
+  coat = melt(coat, cone(b, vec3(.05, 1.47, 0.), vec3(.065, 1.53, 0.), .07, .062), .05);
+  coat += (noise(b.xy * 17. + b.z * 9.) - .5) * .014;
+  vec2 r = vec2(coat, 1.);
+  float legs = min(min(cone(p, hipL, kneeL, .092, .064), cone(p, kneeL, footL, .062, .048)), min(cone(p, hipR, kneeR, .092, .064), cone(p, kneeR, footR, .062, .048)));
+  r = near(r, legs + (noise(p.xy * 21. + 4.) - .5) * .009, 2.);
+  r = near(r, min(cone(p, footL + vec3(-.03, -.035, 0.), footL + vec3(.135, -.052, 0.), .058, .04), cone(p, footR + vec3(-.03, -.035, 0.), footR + vec3(.135, -.052, 0.), .058, .04)), 3.);
+  // Sac à dos, poche, matelas roulé
+  float bag = box(b - vec3(-.235, 1.25, 0.), vec3(.105, .24, .145), .07);
+  bag = melt(bag, box(b - vec3(-.335, 1.15, 0.), vec3(.05, .11, .11), .045), .03);
+  r = near(r, bag, 4.); r = near(r, cone(b, vec3(-.24, 1.555, -.17), vec3(-.24, 1.555, .17), .062, .062), 5.);
+  r = near(r, max(abs(coat) - .012, box(b - vec3(.02, 1.32, .115), vec3(.13, .2, .026), .01)), 4.);
+  // Tête, capuche rabattue, bonnet
+  float head = melt(length((b - vec3(.085, 1.655, 0.)) * vec3(1., .86, 1.12)) - .088, length(b - vec3(.172, 1.645, 0.)) - .014, .03);
+  r = near(r, head, 6.);
+  r = near(r, max(length((b - vec3(.074, 1.685, 0.)) * vec3(.98, .9, 1.06)) - .104, -(b.y - 1.672 + (b.x - .08) * -.12)), 7.);
+  r = near(r, min(length(p - handL), length(p - handR)) - .047, 8.);
+  r = near(r, min(cone(p, handL + vec3(0., .07, 0.), vec3(handL.x + mix(.07, sin(u_phase) * .14, u_go), .0, handL.z), .011, .007), cone(p, handR + vec3(0., .07, 0.), vec3(handR.x + mix(.07, -sin(u_phase) * .14, u_go), .0, handR.z), .011, .007)), 9.);
+  return r;
+}
+vec3 cloth(float m) {
+  return m < 1.5 ? vec3(.42, .055, .03) : m < 2.5 ? vec3(.045, .052, .066) : m < 3.5 ? vec3(.07, .042, .026) : m < 4.5 ? vec3(.05, .1, .1) : m < 5.5 ? vec3(.2, .2, .17)
+    : m < 6.5 ? vec3(.5, .29, .2) : m < 7.5 ? vec3(.055, .07, .1) : m < 8.5 ? vec3(.025) : vec3(.3);
+}
+void main() {
+  bob = abs(sin(u_phase)) * .035 * u_go;
+  leg(u_phase, .085, hipL, kneeL, footL); leg(u_phase + 3.1416, -.085, hipR, kneeR, footR);
+  arm(u_phase + 3.1416, .2, armL, elbL, handL); arm(u_phase, -.2, armR, elbR, handR);
+  // Légèrement tourné vers nous : on voit son volume, pas seulement son profil.
+  float k = .42; mat2 turn = mat2(cos(k), -sin(k), sin(k), cos(k));
+  vec3 e = vec3((v_uv.x - .5) * 2., v_uv.y * 2. - .04, 1.2), dir = vec3(0., 0., -1.);
+  e.xz = turn * e.xz; dir.xz = turn * dir.xz;
+  float t = 0., low = 9., at = 0., m = 0.;
+  for (int i = 0; i < 56; i++) {
+    vec2 h = man(e + dir * t);
+    if (h.x < low) { low = h.x; at = t; m = h.y; }
+    if (h.x < .0015 || t > 2.4) break;
+    t += h.x * .85;
+  }
+  float a = clamp(1. - low / u_pix, 0., 1.);
+  if (a < .01) discard;
+  vec3 p = e + dir * at; vec2 s = vec2(.004, 0.); float d = man(p).x;
+  vec3 n = normalize(vec3(man(p + s.xyy).x - d, man(p + s.yxy).x - d, man(p + s.yyx).x - d));
+  vec3 sun = u_sun; sun.xz = turn * sun.xz;
+  float shade = 1., q = .05;
+  for (int i = 0; i < 12; i++) { float h = man(p + sun * q).x; shade = min(shade, h * 11. / q); q += clamp(h, .025, .12); }
+  float hollow = clamp(man(p + n * .09).x / .09, .25, 1.), lit = max(0., dot(n, sun)) * clamp(shade, 0., 1.);
+  vec3 c = cloth(m) * (u_light * lit * 2.1 + u_amb * (.55 + .45 * n.y) * hollow * 1.1 + u_amb * max(0., -n.y) * .35);
+  c += u_light * pow(max(0., 1. + dot(n, dir)), 3.) * .035 * hollow;
+  c = pow(1. - exp(-c * 1.5), vec3(1. / 2.2));
   o = vec4(c * a, a);
 }`;
 
