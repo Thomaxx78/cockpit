@@ -1,5 +1,5 @@
-import { useEffect, useState, type CSSProperties, type DragEvent } from 'react';
-import { CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, GripVertical, Plus } from 'lucide-react';
+import { useEffect, useLayoutEffect, useState, type CSSProperties, type DragEvent } from 'react';
+import { CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, GripVertical, Plus, X } from 'lucide-react';
 import { useEditors } from '../components/editors';
 import { NextMeeting } from '../components/NextMeeting';
 import { Relief } from '../components/Relief';
@@ -7,6 +7,7 @@ import { Empty } from '../components/ui';
 import { useStore } from '../lib/store';
 import { isActive, type Task } from '../lib/types';
 import { dayMonth, iso, MOBILE, timeRange, todayIso, useMedia } from '../lib/utils';
+import { refreshTitle } from '../lib/world';
 import '../styles/motion-calendar.css';
 
 type Item = {
@@ -238,11 +239,17 @@ export function Calendar() {
   const pickDay = (key: string) => (mobile ? setSelected(key) : editEvent(null, { date: key }));
   const openDay = (key: string) => setSelected(s => (s === key && !mobile ? null : key));
 
-  // Sur ordinateur, amène la vue de la journée à l'écran quand on l'ouvre.
+  // Sur ordinateur, la journée s'ouvre dans le paysage : la caméra vole jusqu'à son sommet.
   useEffect(() => {
-    if (sel && !mobile) document.getElementById('day-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (!sel || mobile) return;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.backdrop')) setSelected(null); };
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
   }, [sel, mobile]);
 
+  const monthName = month.toLocaleDateString('fr-FR', { month: 'long' }).replace(/^./, c => c.toUpperCase());
+  useLayoutEffect(refreshTitle, [monthName, mobile]);
   const now = nowMinutes();
   const cellPct = (min: number) => ((min - CELL_START) / (CELL_END - CELL_START)) * 100;
 
@@ -251,7 +258,8 @@ export function Calendar() {
     <Relief month={month} selected={sel} onDay={openDay} className={motion ? `is-${motion.kind}` : ''}>
       <div className="page-head cal-head">
         <div>
-          <h2 key={monthPrefix} className="month-title">{month.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</h2>
+          {/* Le nom du mois est redessiné dans le ciel, derrière les sommets (lib/world.ts). */}
+          <h2 className="month-title"><span data-sky-title>{monthName}</span> <small>{y}</small></h2>
         </div>
         <div className="cal-nav">
           <div className="cal-arrows">
@@ -263,6 +271,16 @@ export function Calendar() {
           <button className="btn desktop-only" onClick={() => editEvent(null, { date: today })}><CalendarPlus size={16} /> Événement</button>
         </div>
       </div>
+      {sel && !mobile && (
+        <aside className="peak-card" aria-live="polite" aria-label={longDay(sel)}>
+          <header>
+            <h3 key={sel}>{longDay(sel)}</h3>
+            <button className="icon-btn" onClick={() => setSelected(null)} aria-label="Fermer la journée"><X size={18} /></button>
+          </header>
+          <div className="peak-card-body"><DayView key={sel} day={sel} items={byDay.get(sel) ?? []} today={today} /></div>
+          <button className="add-row" onClick={() => editEvent(null, { date: sel })}><Plus size={16} /> Ajouter un événement</button>
+        </aside>
+      )}
     </Relief>
 
     {/* Un glisser coupe l'arrivée : rien ne bouge sous le ticket ni sous les cases où on le dépose. */}
@@ -359,7 +377,7 @@ export function Calendar() {
         })}
       </div>
 
-      <section id="day-panel" className={`panel agenda ${sel ? 'show' : ''}`} aria-live="polite">
+      <section className="panel agenda" aria-live="polite">
         <div className="panel-head">
           {/* Clés : titre et contenu se remplacent en fondu quand on change de jour. */}
           <h3 key={sel ?? 'month'}>{sel ? <span className="cap">{longDay(sel)}</span> : 'Agenda du mois'}</h3>

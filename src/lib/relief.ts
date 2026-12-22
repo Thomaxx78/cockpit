@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { prefersReducedMotion } from './motion';
-import type { CalEvent, DB } from './types';
-import { iso, toMinutes } from './utils';
+import { isActive, type CalEvent, type DB } from './types';
+import { iso, todayIso, toMinutes } from './utils';
 
 /* ---------- Relief du mois ----------
    Le mois est une chaîne de montagnes : un sommet par jour, d'autant plus haut que la journée
@@ -13,6 +13,8 @@ export type ReliefDay = {
   /** Heures de réunion (sans les évènements sans horaire). */
   hours: number;
   events: number; dues: number;
+  /** Échéances dépassées et toujours ouvertes : elles couvrent le sommet de nuages. */
+  late: number;
   /** Charge utilisée pour l'altitude. */
   load: number;
   /** Élément le plus long du jour : il donne son nom au sommet. */
@@ -23,7 +25,8 @@ const DUE_LOAD = 0.75; // une échéance pèse trois quarts d'heure
 const UNTIMED_LOAD = 1; // un évènement sans horaire pèse une heure
 const FULL_DAY = 6; // charge à partir de laquelle un sommet atteint le haut du relief
 
-const hoursOf = (e: CalEvent) => {
+/** Durée d'un évènement en heures (0 sans horaire). */
+export const eventHours = (e: CalEvent) => {
   if (!e.start_time) return 0;
   const s = toMinutes(e.start_time);
   const end = e.end_time ? toMinutes(e.end_time) : s + 60;
@@ -31,17 +34,17 @@ const hoursOf = (e: CalEvent) => {
 };
 
 export function reliefOf(db: DB, year: number, month: number): ReliefDay[] {
-  const n = new Date(year, month + 1, 0).getDate();
+  const n = new Date(year, month + 1, 0).getDate(), today = todayIso();
   const days: (ReliefDay & { best: number })[] = Array.from({ length: n }, (_, i) => {
     const d = new Date(year, month, i + 1);
-    return { key: iso(d), day: i + 1, weekday: d.getDay(), hours: 0, events: 0, dues: 0, load: 0, name: '', best: 0 };
+    return { key: iso(d), day: i + 1, weekday: d.getDay(), hours: 0, events: 0, dues: 0, late: 0, load: 0, name: '', best: 0 };
   });
   const prefix = days[0].key.slice(0, 7);
   const at = (date: string) => (date.startsWith(prefix) ? days[Number(date.slice(8)) - 1] : undefined);
   for (const e of db.events) {
     const d = at(e.date);
     if (!d) continue;
-    const h = hoursOf(e), w = h || UNTIMED_LOAD;
+    const h = eventHours(e), w = h || UNTIMED_LOAD;
     d.events++; d.hours += h; d.load += w;
     if (w > d.best) { d.best = w; d.name = e.name; }
   }
@@ -49,6 +52,7 @@ export function reliefOf(db: DB, year: number, month: number): ReliefDay[] {
     const d = t.due_date && t.status !== 'Terminé' ? at(t.due_date) : undefined;
     if (!d) continue;
     d.dues++; d.load += DUE_LOAD;
+    if (t.due_date! < today && isActive(t.status)) d.late++;
     if (DUE_LOAD > d.best) { d.best = DUE_LOAD; d.name = t.name; }
   }
   return days;
@@ -136,10 +140,10 @@ export function summits(days: ReliefDay[], count = 3, gap = 5) {
 }
 
 /** « 3 h 30 · 2 échéances » */
-export function loadLabel(d: ReliefDay) {
+export function loadLabel(d: { hours: number; events: number; dues: number; late?: number }) {
   const min = Math.round(d.hours * 60);
   const h = min ? (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ' ' + String(min % 60).padStart(2, '0') : ''}`) : '';
-  const due = d.dues ? `${d.dues} échéance${d.dues > 1 ? 's' : ''}` : '';
+  const due = d.dues ? `${d.dues} échéance${d.dues > 1 ? 's' : ''}${d.late ? ` (${d.late === d.dues ? '' : d.late + ' '}en retard)` : ''}` : '';
   const ev = !min && d.events ? `${d.events} événement${d.events > 1 ? 's' : ''}` : '';
   return [h, ev, due].filter(Boolean).join(' · ') || 'Rien de prévu';
 }

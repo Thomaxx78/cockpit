@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { prefersReducedMotion } from '../lib/motion';
 import { altitudes, contours, loadLabel, reliefOf, ridge, shades, summits, useMorph, type Pt } from '../lib/relief';
 import { useStore } from '../lib/store';
-import { todayIso } from '../lib/utils';
+import { MOBILE, todayIso, useMedia } from '../lib/utils';
+import { onWorldFrame, refreshTitle, setStage } from '../lib/world';
+import { useStage, useWorld } from './World';
 
 const path = (pts: Pt[]) => pts.map(p => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join('L');
 
@@ -23,8 +25,14 @@ function useSky() {
   return sky;
 }
 
-/** Ciel, astre et massifs lointains. Sert aussi de fond à l'écran de verrouillage. */
-export function Sky({ ground = false }: { ground?: boolean }) {
+/** Fond de l'écran de verrouillage : le paysage en plein écran, ou son dessin SVG. */
+export function Backdrop() {
+  useStage('lock');
+  return useWorld() ? null : <Sky ground />;
+}
+
+/** Ciel, astre et massifs lointains (dessin SVG). */
+function Sky({ ground = false }: { ground?: boolean }) {
   const sky = useSky();
   return (
     <div className="sky" aria-hidden="true">
@@ -58,13 +66,94 @@ function useWalk(goal: number, key: string) {
   return at;
 }
 
+type Props = {
+  month?: Date; onDay?: (key: string) => void; selected?: string | null; className?: string; children?: ReactNode;
+  /** Bandeau : titre écrit dans le ciel, et point de vue propre à la page. */
+  title?: string; seat?: number;
+};
+
 /**
  * Bandeau de tête : le mois en relief, sous le ciel de l'heure qu'il est.
  * Avec `onDay` (calendrier), chaque sommet ouvre sa journée ; sinon le bandeau est compact.
  */
-export function Relief({ month, onDay, selected, className = '', children }: {
-  month?: Date; onDay?: (key: string) => void; selected?: string | null; className?: string; children?: ReactNode;
-}) {
+export function Relief(props: Props) {
+  return useWorld() ? <Landscape {...props} /> : <Drawing {...props} />;
+}
+
+/** Repères HTML posés sur le paysage WebGL (lib/world.ts) : jours, panneaux, titre. */
+function Landscape({ month, onDay, selected, className = '', children, title, seat = 0 }: Props) {
+  const { db } = useStore();
+  const today = todayIso();
+  const ref = month ?? new Date();
+  const y = ref.getFullYear(), m = ref.getMonth();
+  const days = useMemo(() => reliefOf(db, y, m), [db, y, m]);
+  const [hover, setHover] = useState<number | null>(null);
+  const marks = useRef<HTMLDivElement>(null);
+  const here = days.findIndex(d => d.key === today);
+  const mobile = useMedia(MOBILE); // au téléphone un jour est toujours choisi : la caméra garde le mois entier
+  const focus = selected && !mobile ? days.findIndex(d => d.key === selected) : -1;
+  const full = !!onDay;
+
+  useEffect(() => {
+    setStage({
+      view: full ? 'calendar' : 'band', month: m, seat, heights: altitudes(days), late: days.map(d => d.late),
+      hiker: here >= 0, walked: here >= 0 ? here : days[0].key < today ? days.length : -1, focus: focus >= 0 ? focus : null,
+    });
+  }, [days, full, m, seat, here, focus, today]);
+  useLayoutEffect(refreshTitle, [title]);
+
+  // Chaque image : les repères suivent leur jour. Écriture directe, sans passer par React.
+  useLayoutEffect(() => {
+    if (!full) return;
+    return onWorldFrame(at => {
+      const box = marks.current;
+      if (!box) return;
+      const step = at(1, 'shore')[0] - at(0, 'shore')[0], w = box.clientWidth;
+      for (const el of Array.from(box.children) as HTMLElement[]) {
+        const i = Number(el.dataset.day);
+        if (el.dataset.kind === 'day') {
+          const [x, yy] = at(i, 'shore');
+          el.style.transform = `translateX(${(x - step / 2).toFixed(1)}px)`; el.style.width = `${step.toFixed(1)}px`; el.style.setProperty('--y', `${yy.toFixed(1)}px`);
+        } else {
+          const [x, yy] = at(i, 'peak');
+          el.style.transform = `translate(${x.toFixed(1)}px, ${yy.toFixed(1)}px)`;
+          el.classList.toggle('at-end', x > w - 230);
+          el.style.visibility = x < -20 || x > w + 20 ? 'hidden' : '';
+        }
+      }
+    });
+  }, [full, days]);
+
+  const signs = !full ? [] : [...new Set([...(hover !== null ? [hover] : []), ...(focus >= 0 ? [focus] : hover !== null ? [] : summits(days))])];
+  return (
+    <section className={`relief ${full ? 'full' : 'compact'} ${className}`} aria-label={full ? 'Paysage du mois : plus un sommet est haut, plus la journée est chargée' : undefined} aria-hidden={full ? undefined : true}>
+      {title && <div className="band-title" data-sky-title>{title}</div>}
+      {full && (
+        <div className="marks" ref={marks} onPointerLeave={() => setHover(null)} aria-hidden="true">
+          {days.map((d, i) => (
+            <button
+              key={d.key} type="button" tabIndex={-1} data-kind="day" data-day={i}
+              className={`mark-day ${d.key === today ? 'here' : ''} ${d.weekday % 6 === 0 ? 'off' : ''} ${d.weekday === 1 ? 'mon' : ''} ${selected === d.key ? 'on' : ''}`}
+              onPointerEnter={e => e.pointerType === 'mouse' && setHover(i)} onClick={() => onDay!(d.key)}
+            ><span>{d.day}</span></button>
+          ))}
+          {signs.map(i => (
+            <div key={days[i].key} className="summit" data-kind="sign" data-day={i}>
+              <span className="summit-sign">
+                <b>{days[i].name || new Date(days[i].key + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long' })}</b>
+                <small>{days[i].day} {ref.toLocaleDateString('fr-FR', { month: 'short' })} · {loadLabel(days[i])}</small>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** Le même mois en dessin SVG, pour les navigateurs sans WebGL 2. */
+function Drawing({ month, onDay, selected, className = '', children }: Props) {
   const { db } = useStore();
   const today = todayIso();
   const ref = month ?? new Date();
@@ -111,6 +200,13 @@ export function Relief({ month, onDay, selected, className = '', children }: {
           <circle cx=".6" cy="-6.1" r="1.05" />
         </svg>
       )}
+
+      {/* Mauvais temps : des nuages sur les jours qui ont des actions en retard. */}
+      {days.map((d, i) => d.late > 0 && (
+        <svg key={d.key} className="cloud" viewBox="0 0 60 28" aria-hidden="true" style={{ left: `${peaks[i][0]}%`, top: `${peaks[i][1]}%`, '--s': Math.min(1.5, 0.85 + d.late * 0.15), '--i': i } as CSSProperties}>
+          <path d="M12 26a9 9 0 0 1-1-18 13 13 0 0 1 24-3 10 10 0 0 1 14 7 7 7 0 0 1-1 14Z" />
+        </svg>
+      ))}
 
       {signs.map(i => {
         const d = days[i], x = peaks[i][0];

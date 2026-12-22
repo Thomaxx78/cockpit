@@ -1,0 +1,75 @@
+/* ---------- Le Massif : maquette 3D de quatre mois (views/Massif.tsx) ----------
+   Plein écran sous la barre du haut, dans le ciel de l'heure. */
+.main > .massif {
+  position: relative; max-width: none; height: 100vh; height: 100dvh; padding: 0; overflow: hidden; color: #fff;
+  background: linear-gradient(var(--sky-1), var(--sky-2) 45%, var(--sky-3));
+}
+.main:has(> .massif) { padding-bottom: 0; }
+.massif canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.massif canvas:active { cursor: grabbing; }
+.massif canvas.over { cursor: pointer; }
+.massif canvas:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+
+.massif-head { position: absolute; inset: 84px 40px auto; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; pointer-events: none; }
+.massif-head h2 { margin: 0; font: 700 52px/1 var(--font-display); letter-spacing: -.5px; }
+.massif-head p { margin: 8px 0 0; font-size: var(--fs-lg); }
+.massif-tools { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+.massif-tools > .icon-btn, .massif-modes { height: 38px; border-radius: var(--r-md); background: rgb(6 18 36 / .45); color: #fff; }
+.massif-tools > .icon-btn { width: 38px; }
+.massif-tools > .icon-btn:hover { background: rgb(6 18 36 / .65); color: #fff; }
+:root[data-theme="dark"] :is(.massif-tools > .icon-btn, .massif-modes) { background: rgb(255 255 255 / .12); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.massif-tools > .icon-btn, .massif-modes) { background: rgb(255 255 255 / .12); } }
+.massif-modes { display: flex; padding: 3px; }
+.massif-modes button { display: flex; align-items: center; gap: 7px; padding: 0 13px; border-radius: var(--r-sm); font-weight: 600; }
+.massif-modes .on { background: #fff; color: #14202b; }
+
+/* Repères projetés depuis la 3D */
+.massif-marks { position: absolute; inset: 0; pointer-events: none; }
+.massif-marks > div { position: absolute; left: 0; top: 0; width: 0; height: 0; visibility: hidden; }
+.massif-month span { position: absolute; translate: -50% 34px; white-space: nowrap; font: 600 17px/1 var(--font-display); text-transform: capitalize; color: #14202b; }
+:root[data-sky="night"] .massif-month span, :root[data-theme="dark"] .massif-month span { color: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .massif-month span { color: #fff; } }
+.massif-today b {
+  position: absolute; translate: -50% 5px; padding: 5px 10px; white-space: nowrap; border-radius: var(--r-sm);
+  background: var(--sun); color: var(--sun-ink); font: 700 15px/1 var(--font-display);
+}
+.massif-peak::before { content: ''; position: absolute; left: -1px; bottom: 0; width: 2px; height: 20px; background: #fff; }
+.massif-sign {
+  position: absolute; left: -1px; bottom: 18px; display: flex; flex-direction: column; width: max-content; max-width: 200px; padding: 6px 24px 6px 10px; pointer-events: auto;
+  background: #fff; color: #14202b; clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 0 100%);
+}
+.massif-peak.flip .massif-sign { left: auto; right: -1px; padding: 6px 10px 6px 24px; clip-path: polygon(13px 0, 100% 0, 100% 100%, 13px 100%, 0 50%); }
+.massif-sign b { font: 600 15px/1.2 var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.massif-sign small { font-size: 12px; line-height: 1.3; white-space: nowrap; }
+.massif-sign:hover b, .massif-sign:focus-visible b { text-decoration: underline; }
+
+.massif-foot { position: absolute; inset: auto 96px 22px 40px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; pointer-events: none; }
+.massif-foot > * { pointer-events: auto; }
+.massif-card { width: min(380px, 100%); max-height: 42vh; overflow-y: auto; padding: 14px 16px 10px; border-radius: var(--r-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); animation: rise-in .3s var(--ease-out); }
+.massif-card header { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.massif-card h3 { margin: 0; font: 600 20px/1.2 var(--font-display); }
+.massif-card h3::first-letter { text-transform: uppercase; }
+.massif-card header p { display: flex; align-items: center; gap: 7px; margin: 4px 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.massif-item { display: flex; gap: 12px; width: 100%; padding: 9px 6px; border-top: 1px solid var(--line); }
+.massif-item:hover { background: var(--surface-2); }
+.massif-item b { flex-shrink: 0; min-width: 74px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.massif-none, .massif-broken { margin: 0; padding: 12px 16px; max-width: 460px; border-radius: var(--r-md); background: var(--surface); color: var(--ink); }
+.massif-broken { position: absolute; left: 40px; top: 45%; }
+
+@media (max-width: 1100px) {
+  .massif-head { inset-inline: 24px; } .massif-foot { left: 24px; }
+  /* Une seule ligne de puces, qui défile */
+  .massif-foot .chips { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .massif-foot .chip { flex-shrink: 0; white-space: nowrap; }
+}
+@media (max-width: 700px) {
+  .app:has(.massif) { padding-bottom: 0; }
+  .massif-head { inset: calc(68px + env(safe-area-inset-top)) 16px auto; flex-wrap: wrap; }
+  .massif-head h2 { font-size: 38px; }
+  .massif-head p { margin-top: 4px; }
+  .massif-tools > .icon-btn { width: 44px; height: 44px; }
+  .massif-modes { height: 44px; }
+  .massif-foot { inset: auto 16px calc(76px + env(safe-area-inset-bottom)); }
+  .massif-foot .chips { width: calc(100% - 44px); margin-left: -16px; }
+  .massif-card { max-height: 34vh; }
+}

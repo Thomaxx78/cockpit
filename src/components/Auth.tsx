@@ -5,7 +5,7 @@ import { supabase } from '../lib/backend';
 import { Logo, Splash } from './Logo';
 import { OAuthConsent, oauthAuthorizationId } from './OAuthConsent';
 import { transition, useSkyPhase } from '../lib/motion';
-import { Sky } from './Relief';
+import { Backdrop } from './Relief';
 
 /**
  * Le code n'est stocké nulle part dans le front : c'est le mot de passe d'un compte Supabase unique
@@ -102,7 +102,7 @@ function PinLock() {
 
   return (
     <div className="lock">
-      <Sky ground />
+      <Backdrop />
       <div className="lock-clock">
         <div className="lock-time">{now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</div>
         <div className="lock-date">{now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>

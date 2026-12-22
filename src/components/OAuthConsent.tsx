@@ -3,7 +3,7 @@ import { ShieldCheck } from 'lucide-react';
 import type { OAuthAuthorizationDetails } from '@supabase/supabase-js';
 import { supabase } from '../lib/backend';
 import { Logo } from './Logo';
-import { Sky } from './Relief';
+import { Backdrop } from './Relief';
 
 /**
  * Page de consentement du serveur OAuth 2.1 de Supabase Auth (connecteur Claude).
@@ -37,7 +37,7 @@ export function OAuthConsent({ authorizationId }: { authorizationId: string }) {
 
   return (
     <div className="lock">
-      <Sky ground />
+      <Backdrop />
       <span />
       <div className="lock-center consent">
         <div className="lock-icon"><Logo size={60} /></div>

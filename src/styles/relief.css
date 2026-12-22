@@ -102,6 +102,12 @@
 .relief.is-next .month-title { animation: cal-from-right .3s var(--ease-out) backwards; }
 .relief.is-prev .month-title { animation: cal-from-left .3s var(--ease-out) backwards; }
 
+/* Nuages : actions en retard ce jour-là */
+.cloud { position: absolute; width: 54px; height: 25px; margin: -12px 0 0 -27px; scale: var(--s); fill: #5d6f80; stroke: #fff; stroke-width: 1.5; pointer-events: none; animation: cloud-in 1s var(--ease-out) calc(.7s + var(--i) * 25ms) backwards, cloud-drift 7s ease-in-out calc(var(--i) * -900ms) infinite alternate; }
+.compact .cloud { width: 34px; height: 16px; margin: -8px 0 0 -17px; }
+@keyframes cloud-in { from { opacity: 0; } }
+@keyframes cloud-drift { from { transform: translateX(-5px); } to { transform: translateX(5px); } }
+
 /* Panneau planté sur un sommet */
 .summit { position: absolute; z-index: 1; width: 0; pointer-events: none; animation: fade .3s ease backwards; }
 .summit::before { content: ''; position: absolute; left: -1px; bottom: 0; width: 2px; height: 16px; background: #fff; }
@@ -201,6 +207,8 @@ input.nt-title.nt-title, input.nt-title.nt-title:focus { border: 0; background: 
 @media (max-width: 900px) and (min-width: 701px) {
   .searchbar { width: 38px; padding: 0; justify-content: center; }
   .searchbar span { display: none; }
+  .nav { padding: 0 22px 0 11px; }
+  .topbar .sync { font-size: 0; gap: 0; }
   .nav svg { display: none; }
   .relief-days span { min-width: 20px; font-size: 13px; }
 }

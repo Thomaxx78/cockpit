@@ -1,0 +1,79 @@
+/* ---------- Le paysage (components/World.tsx, lib/world.ts) ----------
+   Un seul canvas derrière toute l'appli. Ces règles ne valent que s'il est affiché
+   (html[data-world]) ; sinon relief.css dessine le bandeau en SVG.
+   --hero et --band : mêmes valeurs que stageHeight() dans lib/world.ts. */
+:root { --hero: clamp(470px, 66vh, 680px); --band: 236px; }
+.world { position: absolute; inset: 0 0 auto; z-index: 0; display: block; width: 100%; height: 100vh; pointer-events: none; }
+/* Le temps que le paysage se prépare : un ciel simple, aux mêmes couleurs. */
+[data-world]:not([data-drawn]) :is(.relief, .lock, .massif) { background: linear-gradient(var(--sky-1), var(--sky-2) 48%, var(--sky-3)) !important; }
+[data-world] #root { position: relative; z-index: 1; }
+
+[data-world] .relief { height: var(--band); view-transition-name: none; }
+[data-world] .relief.full { height: var(--hero); }
+[data-world] .topbar { background: none; }
+[data-world] .topbar[data-scrolled] { background: var(--sky-1); }
+
+/* Titres : l'élément garde sa place et son texte, le ciel dessine les lettres. */
+[data-world] [data-sky-title] { color: transparent; user-select: none; }
+[data-world] .in-sky { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.band-title { position: absolute; left: 36px; top: 74px; font: 700 112px/1 var(--font-display); letter-spacing: -2px; white-space: nowrap; }
+[data-world] .cal-head.page-head { align-items: flex-start; flex-wrap: nowrap; padding-top: 76px; max-width: none; }
+[data-world] .cal-head .month-title { display: flex; align-items: baseline; font-size: clamp(100px, 13vw, 212px); line-height: .95; letter-spacing: -.02em; animation: none; }
+[data-world] .cal-head .month-title small { margin-left: .18em; font-size: max(26px, .17em); font-weight: 600; letter-spacing: 0; }
+[data-world] .cal-head > :first-child { flex: 1; min-width: 0; }
+[data-world] .cal-nav { flex: none; margin-top: 8px; }
+
+/* Repères des jours, au bord de l'eau */
+.marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.marks > * { position: absolute; left: 0; top: 0; }
+.mark-day { bottom: 0; width: 40px; pointer-events: auto; color: #fff; }
+.mark-day::before { content: ''; position: absolute; inset: 40% 0 0; opacity: 0; background: linear-gradient(transparent, rgb(255 255 255 / .26) 55%, transparent); transition: opacity .15s; }
+.mark-day:hover::before { opacity: 1; }
+.mark-day span {
+  position: absolute; left: 50%; top: var(--y, 80%); translate: -50% 0; display: grid; place-items: center; min-width: 27px; height: 25px; border-radius: var(--r-sm);
+  font: 700 16px/1 var(--font-display); font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgb(6 24 44 / .75), 0 0 10px rgb(6 24 44 / .5);
+}
+.mark-day.off span { font-weight: 500; opacity: .82; }
+.mark-day.here span { background: var(--sun); color: var(--sun-ink); text-shadow: none; opacity: 1; }
+.mark-day.on span { box-shadow: 0 0 0 2px #fff; }
+[data-world] .summit::before { height: 30px; }
+[data-world] .summit-sign { bottom: 28px; max-width: 260px; }
+.summit-sign small { overflow: hidden; text-overflow: ellipsis; }
+
+/* La journée, ouverte dans le paysage */
+.peak-card {
+  position: absolute; z-index: 4; right: 40px; top: 84px; max-height: calc(100% - 110px); width: min(410px, 40vw); display: flex; flex-direction: column; padding: 14px 18px 8px;
+  border-radius: var(--r-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); animation: card-in .6s var(--ease-out) .18s backwards;
+}
+.peak-card header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.peak-card h3 { margin: 0; font: 600 23px/1.2 var(--font-display); }
+.peak-card h3::first-letter { text-transform: uppercase; }
+.peak-card-body { flex: 1; min-height: 0; overflow-y: auto; padding-top: 8px; }
+.relief:has(.peak-card) .cal-nav { visibility: hidden; }
+@keyframes card-in { from { opacity: 0; transform: translateX(40px); } }
+
+/* Massif et verrou : le vrai ciel derrière */
+[data-world] .main > .massif { background: none; }
+[data-world] .lock { background: none; }
+[data-world] .key:not(.ghost) { background: rgb(10 22 44 / .62); }
+[data-world] .key:not(.ghost):is(:hover, .down) { background: rgb(10 22 44 / .82); }
+[data-world] .lock-time, [data-world] .lock-date, [data-world] .lock-msg, [data-world] .lock-foot { text-shadow: 0 1px 14px rgb(6 18 36 / .6); }
+
+@media (max-width: 1100px) {
+  [data-world] .summit { display: block; }
+  [data-world] .cal-head .toggle { display: none; }
+  .band-title { left: 21px; }
+  .peak-card { right: 24px; }
+}
+@media (max-width: 700px) {
+  :root { --hero: 430px; --band: 176px; }
+  .band-title { left: 14px; top: calc(66px + env(safe-area-inset-top)); font-size: 64px; letter-spacing: -1px; }
+  [data-world] .cal-head.page-head { flex-direction: column; align-items: flex-start; padding-top: calc(64px + env(safe-area-inset-top)); gap: 0; }
+  [data-world] .cal-head .month-title { font-size: min(17.5vw, 92px); }
+  [data-world] .cal-nav { margin-top: 2px; }
+  .mark-day { pointer-events: none; }
+  .mark-day:not(.mon, .here) span { display: none; }
+  .mark-day.mon:has(+ .here) span, .mark-day.here + .mon span { display: none; }
+  [data-world] .summit { display: none; }
+}
+@media print { .world { display: none; } }

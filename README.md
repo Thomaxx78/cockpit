@@ -11,8 +11,20 @@ Le bandeau du haut dessine le mois en montagne (`src/lib/relief.ts`, `src/compon
 - un sommet par jour, d'autant plus haut que la journée est chargée (heures de réunion, plus 45 min par échéance non terminée) ; les trois plus hauts portent un panneau ;
 - le sentier rouge et le randonneur s'arrêtent à aujourd'hui ;
 - cliquer un sommet ouvre la journée ;
+- des nuages couvrent les jours qui ont des actions en retard ;
 - le ciel suit l'heure réelle (aube, jour, crépuscule, nuit) ;
 - le jaune (`--sun`) signifie « tu es ici » : page active et jour actuel. Ne pas l'utiliser pour autre chose.
+
+**Le paysage** (`src/lib/world.ts`, `src/lib/world-shaders.ts`, `src/components/World.tsx`) : un seul monde 3D derrière toute l'appli, dessiné en WebGL 2 sans bibliothèque. Chaque page est un point de vue, et la caméra vole de l'un à l'autre.
+
+- Les sommets du premier plan sont les jours du mois ; les chaînes lointaines sont du décor.
+- Le mois affiché donne la saison : neige, herbe, mélèzes d'automne, flocons en hiver.
+- Cliquer un jour fait voler la caméra jusqu'à son sommet et ouvre sa journée (Échap pour fermer).
+- Le titre est un vrai texte HTML (`data-sky-title`), redessiné dans le ciel derrière les montagnes.
+- 30 images/s au repos, arrêt complet quand le paysage est hors de l'écran, image fixe si « réduire les animations » est activé.
+- Sans WebGL 2, `Relief.tsx` reprend le dessin SVG décrit ci-dessus.
+
+**Massif** (`#/massif`, `src/lib/massif.ts`, `src/views/Massif.tsx`) : quatre mois en maquette 3D, une chaîne de montagnes par sujet, un trait jaune pour aujourd'hui. Glisser pour tourner (Maj + glisser pour se déplacer), molette pour zoomer, clic sur un sommet pour voir la journée, puces du bas pour isoler un sujet. Le mode « Carte » regarde le massif du ciel. WebGL 2, sans bibliothèque ; rien n'est redessiné au repos.
 
 ## Démarrage
 

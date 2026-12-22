@@ -185,7 +185,7 @@ export function Kanban() {
 
   return (
     <div className="page kanban-page">
-      <div className="page-head">
+      <div className="page-head in-sky">
         <div>
           <h2>Kanban</h2>
         </div>

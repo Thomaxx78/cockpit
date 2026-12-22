@@ -82,7 +82,7 @@ export function History() {
     <div className="page history">
       <div className="page-head">
         <div>
-          <h2>Historique</h2>
+          <h2 className="in-sky">Historique</h2>
           <p className="hint">{weekLabel(mon, sun)}</p>
         </div>
         <div className="hist-nav" role="group" aria-label="Choix de la semaine">
