@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type DragEvent } from 'react';
 import { CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, GripVertical, Plus } from 'lucide-react';
 import { useEditors } from '../components/editors';
 import { NextMeeting } from '../components/NextMeeting';
+import { Relief } from '../components/Relief';
 import { Empty } from '../components/ui';
 import { useStore } from '../lib/store';
 import { isActive, type Task } from '../lib/types';
@@ -246,8 +247,8 @@ export function Calendar() {
   const cellPct = (min: number) => ((min - CELL_START) / (CELL_END - CELL_START)) * 100;
 
   return (
-    // Un glisser coupe l'arrivée : rien ne bouge sous le ticket ni sous les cases où on le dépose.
-    <div className={`page cal-page${motion ? ` is-${motion.kind}` : ''}`} onDragStartCapture={() => setMotion(null)}>
+    <>
+    <Relief month={month} selected={sel} onDay={openDay} className={motion ? `is-${motion.kind}` : ''}>
       <div className="page-head cal-head">
         <div>
           <h2 key={monthPrefix} className="month-title">{month.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</h2>
@@ -262,6 +263,10 @@ export function Calendar() {
           <button className="btn desktop-only" onClick={() => editEvent(null, { date: today })}><CalendarPlus size={16} /> Événement</button>
         </div>
       </div>
+    </Relief>
+
+    {/* Un glisser coupe l'arrivée : rien ne bouge sous le ticket ni sous les cases où on le dépose. */}
+    <div className={`page cal-page${motion ? ` is-${motion.kind}` : ''}`} onDragStartCapture={() => setMotion(null)}>
 
       <NextMeeting events={db.events} />
 
@@ -385,5 +390,6 @@ export function Calendar() {
         Le 17 novembre (Moon) et le 1er décembre (Edison) sont des dates indicatives, non des dates contractuellement vérifiées. Les réunions mensuelles doivent être confrontées aux semaines de cours.
       </details>
     </div>
+    </>
   );
 }

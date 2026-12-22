@@ -581,11 +581,11 @@ const escapeHtml = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<'
 /** Mise en page du fichier Word : simple et lisible, indépendante du thème. */
 const WORD_CSS = `body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#1f2433}
 h1{font-size:22pt;color:#141a29;margin:0 0 12pt}h2{font-size:15pt;color:#141a29;border-bottom:1px solid #dde1e7;padding-bottom:3pt;margin:18pt 0 6pt}
-h3{font-size:12.5pt;color:#141a29;margin:14pt 0 4pt}a{color:#5048e5}code{font-family:Consolas,monospace;background:#f1f3f6;font-size:10pt}
+h3{font-size:12.5pt;color:#141a29;margin:14pt 0 4pt}a{color:#0a5bb0}code{font-family:Consolas,monospace;background:#f1f3f6;font-size:10pt}
 pre{font-family:Consolas,monospace;background:#f6f7f9;border:1px solid #e3e6eb;padding:8pt;font-size:9.5pt}
-blockquote{border-left:3px solid #5048e5;margin:8pt 0;padding-left:10pt;color:#5c6474}
+blockquote{border-left:3px solid #0a5bb0;margin:8pt 0;padding-left:10pt;color:#5c6474}
 table{border-collapse:collapse;margin:8pt 0}th,td{border:1px solid #d5d9e0;padding:4pt 8pt;vertical-align:top}th{background:#f1f3f6}
-.md-alert{border:1px solid #c9c6f7;background:#f0f0fe;padding:6pt 10pt;margin:8pt 0}.md-alert-title{font-weight:bold;color:#5048e5;margin:0}
+.md-alert{border:1px solid #c3dcf3;background:#e2eef9;padding:6pt 10pt;margin:8pt 0}.md-alert-title{font-weight:bold;color:#0a5bb0;margin:0}
 .md-ticket{display:none}`;
 
 function ExportMenu({ onPick }: { onPick: (k: 'pdf' | 'word' | 'md') => void }) {

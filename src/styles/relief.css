@@ -1,0 +1,237 @@
+/* ============================================================
+   Relief : le mois est une montagne, la page est sa neige.
+   - Ciel : couleurs de l'heure réelle (data-sky, posé par useSkyPhase).
+   - Panneaux jaunes : « tu es ici » (page active, aujourd'hui), et rien d'autre.
+   - Sentier rouge : le chemin déjà parcouru dans le mois.
+   Chargé après styles.css.
+   ============================================================ */
+
+/* ---------- Ciel selon l'heure ---------- */
+:root[data-sky="dawn"]  { --sky-1: #2f5288; --sky-2: #6d6f9c; --sky-3: #ffc7a1; --ridge-far: #a88fa6; --ridge-mid: #76789f; }
+:root[data-sky="dusk"]  { --sky-1: #213a68; --sky-2: #5f5880; --sky-3: #f7a873; --ridge-far: #966f86; --ridge-mid: #5c5a80; }
+:root[data-sky="night"] { --sky-1: #0a1630; --sky-2: #17335c; --sky-3: #4574a5; --ridge-far: #335c88; --ridge-mid: #25486f; }
+:root[data-theme="dark"][data-sky="dawn"], :root[data-theme="dark"][data-sky="dusk"] { --sky-1: #0a1226; --sky-2: #2b2f50; --sky-3: #a4635a; --ridge-far: #4d4058; --ridge-mid: #2a2e47; }
+:root[data-theme="dark"][data-sky="night"], :root[data-theme="dark"][data-sky="day"] { --sky-1: #060d1c; --sky-2: #0f2947; --sky-3: #2f5f8d; --ridge-far: #1f3a58; --ridge-mid: #17293d; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-sky="dawn"], :root:not([data-theme="light"])[data-sky="dusk"] { --sky-1: #0a1226; --sky-2: #2b2f50; --sky-3: #a4635a; --ridge-far: #4d4058; --ridge-mid: #2a2e47; }
+  :root:not([data-theme="light"])[data-sky="night"], :root:not([data-theme="light"])[data-sky="day"] { --sky-1: #060d1c; --sky-2: #0f2947; --sky-3: #2f5f8d; --ridge-far: #1f3a58; --ridge-mid: #17293d; }
+}
+
+.sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(var(--sky-1), var(--sky-2) 48%, var(--sky-3) 88%); }
+.sky svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ridge-far { fill: var(--ridge-far); }
+.ridge-mid { fill: var(--ridge-mid); }
+.ridge-near { fill: var(--sky-1); }
+.sky-sun, .sky-moon { position: absolute; width: 46px; height: 46px; margin: -23px; border-radius: 50%; }
+.sky-sun { background: var(--sun); box-shadow: 0 0 60px 12px rgb(255 214 90 / .45); }
+.sky-moon { box-shadow: inset -13px -5px 0 0 #eef3fa; rotate: -20deg; }
+
+/* ---------- Barre du haut : posée sur le ciel ---------- */
+.app { min-height: 100vh; }
+.topbar {
+  --bar: 72px;
+  position: sticky; top: 0; z-index: 20; height: var(--bar); margin-bottom: calc(var(--bar) * -1);
+  display: flex; align-items: center; gap: 12px; padding: 0 40px; color: #fff;
+  transition: background .25s;
+}
+.topbar[data-scrolled] { background: var(--sky-1); }
+.brand { display: flex; align-items: center; gap: 4px; margin-left: -6px; }
+.brandmark { display: grid; place-items: center; flex-shrink: 0; color: #fff; }
+.brandname { font: 700 24px/1 var(--font-display); }
+.boot .brandmark, .boot { color: var(--sky-1); }
+
+/* Panneaux de sentier : la page active porte le panneau jaune, qui glisse de l'une à l'autre. */
+.side-nav { position: relative; display: flex; margin: 0 auto 0 20px; }
+.nav {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 28px 0 14px;
+  font: 600 17px/1 var(--font-display); color: #fff; transition: color .2s;
+}
+.nav::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; background: rgb(255 255 255 / .16); transition: opacity .15s;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%);
+}
+.nav:hover::before { opacity: 1; }
+.nav.active { color: var(--sun-ink); }
+.nav.active::before { opacity: 0; }
+.nav-indicator {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; background: var(--sun);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%);
+  transition: transform .45s var(--ease-out), width .45s var(--ease-out), opacity .2s;
+}
+
+.searchbar {
+  display: flex; align-items: center; gap: 10px; width: min(300px, 26vw); height: 38px; padding: 0 12px;
+  border-radius: var(--r-md); background: rgb(6 18 36 / .3); color: #fff; transition: background .15s;
+}
+.searchbar:hover { background: rgb(6 18 36 / .46); }
+.searchbar span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.searchbar kbd { background: none; border-color: rgb(255 255 255 / .4); color: #fff; }
+.topbar .sync.compact { color: #fff; }
+.topbar .top-actions > .new-menu > .icon-btn, .cal-head .icon-btn, .cal-head .btn {
+  height: 38px; background: rgb(6 18 36 / .3); border-color: transparent; color: #fff;
+}
+.topbar .top-actions > .new-menu > .icon-btn, .cal-head .icon-btn { width: 38px; }
+.topbar .top-actions > .new-menu > .icon-btn:hover, .cal-head .icon-btn:hover, .cal-head .btn:hover { background: rgb(6 18 36 / .5); }
+.topbar .new-menu > .btn.primary { height: 38px; background: #fff; color: #0f1f2e; }
+.topbar .new-menu > .btn.primary:hover { background: #e8f1f8; box-shadow: none; }
+.topbar .menu { color: var(--ink); }
+.topbar :focus-visible, .cal-head :focus-visible { outline-color: #fff; }
+
+/* ---------- Bandeau ---------- */
+.relief { position: relative; isolation: isolate; height: 176px; color: #fff; view-transition-name: relief; }
+.relief.full { height: 408px; }
+.relief.compact .sky-sun, .relief.compact .sky-moon { width: 28px; height: 28px; margin: -10px -14px; }
+.relief.compact .sky-moon { box-shadow: inset -8px -3px 0 0 #eef3fa; }
+.relief-land { position: absolute; inset: 0; width: 100%; height: 100%; }
+.snow-top { stop-color: var(--snow); } .snow-end { stop-color: var(--bg); }
+.shade-top { stop-color: var(--snow-shade); } .shade-end { stop-color: var(--snow-shade); stop-opacity: 0; }
+.trail { fill: none; stroke: #e2301c; stroke-width: 2.5; stroke-dasharray: 7 4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.relief-hiker {
+  position: absolute; width: 40px; height: 36px; margin: -36px 0 0 -20px; overflow: visible; pointer-events: none;
+  fill: none; stroke: #e2301c; stroke-width: .75; stroke-linecap: round; stroke-linejoin: round;
+}
+.relief-hiker circle { fill: #e2301c; stroke: none; }
+
+.cal-head.page-head {
+  position: relative; z-index: 3; align-items: center; width: 100%; max-width: 1480px; margin: 0 auto; padding: 84px 40px 0; pointer-events: none;
+}
+.cal-head > * { pointer-events: auto; }
+.cal-head .month-title { font: 700 52px/1 var(--font-display); letter-spacing: -.5px; text-transform: none; }
+.cal-head .month-title::first-letter { text-transform: uppercase; }
+.cal-head .toggle { color: #fff; }
+.relief.is-next .month-title { animation: cal-from-right .3s var(--ease-out) backwards; }
+.relief.is-prev .month-title { animation: cal-from-left .3s var(--ease-out) backwards; }
+
+/* Panneau planté sur un sommet */
+.summit { position: absolute; z-index: 1; width: 0; pointer-events: none; animation: fade .3s ease backwards; }
+.summit::before { content: ''; position: absolute; left: -1px; bottom: 0; width: 2px; height: 16px; background: #fff; }
+.summit-sign {
+  position: absolute; bottom: 14px; left: -14px; display: flex; flex-direction: column; width: max-content; max-width: 210px; padding: 6px 24px 6px 12px;
+  background: #fff; color: #14202b; clip-path: polygon(0 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 0 100%);
+}
+.summit.at-end .summit-sign { left: auto; right: -14px; padding: 6px 12px 6px 24px; clip-path: polygon(13px 0, 100% 0, 100% 100%, 13px 100%, 0 50%); }
+.summit-sign b { font: 600 15px/1.2 var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summit-sign small { font-size: 12px; line-height: 1.3; white-space: nowrap; }
+
+/* Une colonne par jour : tout le versant est cliquable, le numéro est au pied */
+.relief-days { position: absolute; inset: 46% 0 0; display: flex; }
+.relief-days button { flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; color: var(--ink-2); }
+.relief-days span { display: grid; place-items: center; min-width: 26px; height: 24px; border-radius: var(--r-sm); font: 600 14px/1 var(--font-display); font-variant-numeric: tabular-nums; transition: background .12s; }
+.relief-days .off { color: var(--muted); }
+.relief-days .off span { font-weight: 500; }
+.relief-days button:hover { background: linear-gradient(transparent, color-mix(in srgb, var(--brand) 14%, transparent)); }
+.relief-days .on span { box-shadow: inset 0 0 0 2px var(--brand); }
+.relief-days .here span { background: var(--sun); color: var(--sun-ink); font-weight: 700; }
+
+/* Sombre : des boutons plus clairs que la nuit, au lieu d'un voile foncé invisible. */
+:root[data-theme="dark"] :is(.searchbar, .cal-head .btn, .cal-head .icon-btn, .top-actions > .new-menu > .icon-btn) { background: rgb(255 255 255 / .11); }
+:root[data-theme="dark"] :is(.searchbar, .cal-head .btn, .cal-head .icon-btn, .top-actions > .new-menu > .icon-btn):hover { background: rgb(255 255 255 / .19); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.searchbar, .cal-head .btn, .cal-head .icon-btn, .top-actions > .new-menu > .icon-btn) { background: rgb(255 255 255 / .11); }
+  :root:not([data-theme="light"]) :is(.searchbar, .cal-head .btn, .cal-head .icon-btn, .top-actions > .new-menu > .icon-btn):hover { background: rgb(255 255 255 / .19); }
+}
+
+/* ---------- Titres et chiffres ---------- */
+.panel.join-card { padding: 14px 24px; }
+input.nt-title.nt-title, input.nt-title.nt-title:focus { border: 0; background: none; box-shadow: none; padding: 0; }
+.panel h3, .nt-side-head h2 { font: 600 19px/1.2 var(--font-display); letter-spacing: 0; }
+.page-head h2 { letter-spacing: -.2px; }
+.modal-head h2, .title-input, .nt-welcome h3 { font-family: var(--font-display); letter-spacing: -.1px; }
+.stat-num, .datebox b, .lock-time { font-family: var(--font-display); }
+.prose { font-size: 16.5px; line-height: 1.68; }
+.prose h1, .prose h2, .prose h3 { font-family: var(--font-display); letter-spacing: -.1px; }
+.btn { font-weight: 600; }
+.btn.primary:hover { transform: none; box-shadow: none; }
+
+/* P1 : balise rouge et blanche des sentiers difficiles */
+.prio-p1 {
+  display: inline-block; padding: 5px 5px 4px; color: var(--red); font: 700 13px/1 var(--font-display);
+  border-block: 3px solid #e2301c; background: var(--surface); border-radius: 2px;
+}
+
+/* ---------- Kanban : la pente ----------
+   Chaque colonne commence plus haut que la précédente. Les bords inclinés forment une seule
+   montée, du backlog jusqu'à « Terminé ». --c : rang de la colonne. */
+.kanban { --rise: 26px; align-items: stretch; gap: 6px; }
+.kcol {
+  position: relative; isolation: isolate; background: none; margin-top: calc((4 - var(--c, 0)) * var(--rise)); padding: calc(var(--rise) + 14px) 10px 12px;
+}
+.kcol::before, .kcol::after { content: ''; position: absolute; inset: 0; z-index: -1; }
+.kcol::before { background: var(--sunken); clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%); transition: background .2s; }
+.kcol::after { background: var(--slope, var(--muted-2)); clip-path: polygon(0 var(--rise), 100% 0, 100% 5px, 0 calc(var(--rise) + 5px)); }
+.kcol.over { box-shadow: none; }
+.kcol.over::before { background: var(--brand-soft); }
+#kcol-ongoing { --slope: var(--brand); } #kcol-waiting { --slope: var(--amber); } #kcol-done { --slope: var(--green); }
+#kcol-backlog { background: none; border: 0; }
+.kcol-head { font: 600 19px/1.2 var(--font-display); }
+.kcol-dot { display: none; }
+.kcol-tabs .kcol-dot { display: block; }
+
+/* ---------- Fiche sujet : son terrain en courbes de niveau ---------- */
+.hero { padding: 26px 28px; isolation: isolate; }
+.contours { position: absolute !important; z-index: -1 !important; right: 0; top: 0; width: 50%; height: 100%; color: var(--c); -webkit-mask: linear-gradient(90deg, transparent, #000 60%); mask: linear-gradient(90deg, transparent, #000 60%); }
+.contours path { fill: none; stroke: currentColor; stroke-width: .8; opacity: .38; animation: fade .5s ease calc(var(--i) * 45ms) backwards; }
+.contours .major { stroke-width: 1.7; opacity: .55; }
+.title-input { font-size: 36px; }
+
+/* ---------- Écran de verrouillage : bivouac ---------- */
+.lock { color: #fff; }
+.lock .sky { z-index: -1; }
+.lock-time { font-weight: 600; letter-spacing: -1px; }
+.key { background: rgb(6 18 36 / .34); backdrop-filter: none; }
+.key:hover { background: rgb(6 18 36 / .5); }
+.key-num { font-family: var(--font-display); font-weight: 500; }
+.lock-foot { opacity: 1; }
+.pin-dots span.on { background: var(--sun); border-color: var(--sun); }
+.lock .btn { background: rgb(6 18 36 / .4); border-color: transparent; }
+.lock .btn.primary { background: #fff; color: #0f1f2e; }
+
+.tabbar a.active { color: var(--ink); }
+.tabbar a.active .tab-ico { color: var(--sun-ink); }
+
+/* ---------- Largeurs intermédiaires ---------- */
+@media (max-width: 1100px) {
+  .brandname, .topbar kbd { display: none; }
+  .topbar, .cal-head.page-head { padding-inline: 24px; }
+  .side-nav { margin-left: 8px; }
+  .main > :not(.relief), .content > .page { padding-inline: 24px; }
+  /* Titre et boutons passent sur deux lignes : les panneaux et l'astre n'ont plus la place. */
+  .summit, .relief.full .sky-sun, .relief.full .sky-moon { display: none; }
+}
+@media (max-width: 900px) and (min-width: 701px) {
+  .searchbar { width: 38px; padding: 0; justify-content: center; }
+  .searchbar span { display: none; }
+  .nav svg { display: none; }
+  .relief-days span { min-width: 20px; font-size: 13px; }
+}
+
+/* ---------- Téléphone ---------- */
+@media (max-width: 700px) {
+  .topbar { --bar: calc(60px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0 16px; gap: 8px; background: none; }
+  .topbar .brand, .topbar .side-nav { display: none; }
+  .topbar .searchbar { width: 44px; background: rgb(6 18 36 / .3); }
+  .topbar .top-actions > .new-menu > .icon-btn, .cal-head .icon-btn { width: 44px; height: 44px; }
+  .topbar .new-menu > .btn.primary, .cal-head .btn { height: 44px; }
+  .main > :not(.relief), .content > .page { padding-inline: 16px; }
+  .relief { height: calc(128px + env(safe-area-inset-top)); }
+  .lock .sky-sun, .lock .sky-moon { display: none; }
+  .relief.full { height: calc(404px + env(safe-area-inset-top)); }
+  .cal-head.page-head { padding: calc(68px + env(safe-area-inset-top)) 16px 0; gap: 8px; }
+  .cal-head.page-head { align-items: stretch; }
+  .cal-head .month-title { font-size: 38px; }
+  .cal-head .toggle { min-height: 40px; }
+  .relief-days { pointer-events: none; }
+  .relief-days button:not(.mon, .here) span { display: none; }
+  .relief-days button.mon:has(+ .here) span, .relief-days .here + .mon span { display: none; }
+  .relief-days span { flex-shrink: 0; }
+  .panel.join-card { padding: 16px; }
+  .join-notes .hide-sm { display: inline; }
+  .kanban { --rise: 0px; }
+  .kcol { margin-top: 0; padding: 16px 10px 12px; }
+  .title-input { font-size: 28px; }
+  .tab-indicator { background: var(--sun); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sky, .topbar { transition: background .8s; }
+}

@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#e6e9ee" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#070b16" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#1c62ad" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#060d1c" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <script>
@@ -16,26 +16,25 @@
           var r = document.documentElement;
           r.setAttribute('data-theme', t);
           r.style.colorScheme = t;
-          var c = t === 'dark' ? '#070b16' : '#e6e9ee';
+          var c = t === 'dark' ? '#060d1c' : '#1c62ad';
           var m = document.querySelectorAll('meta[name="theme-color"]');
           for (var i = 0; i < m.length; i++) { m[i].setAttribute('data-original', m[i].content); m[i].content = c; }
         } catch (e) { /* stockage indisponible : on suit le système */ }
       })();
     </script>
     <title>Cockpit</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='23' cy='9' r='3.4' fill='%23ffc94d'/><path d='M3 25 L12.5 9.5 L18 18.5 L21 14 L29 25 Z' fill='%235048e5'/></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%231c62ad'/><circle cx='23' cy='9' r='3.4' fill='%23ffc800'/><path d='M3 25 L12.5 9.5 L18 18.5 L21 14 L29 25 Z' fill='white'/></svg>" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Bricolage Grotesque : nom « Cockpit » et titres (police variable, graisses 300 à 800) -->
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&display=swap" rel="stylesheet" />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <!-- Barlow Semi Condensed, dessinée d'après la signalisation : titres et panneaux. Source Sans 3 : texte courant -->
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400..700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet" />
     <style>
       /* Écran de démarrage, affiché avant le chargement du JavaScript ; repris tel quel par
          <Splash /> (src/components/Logo.tsx) pour un passage invisible. Fond = --bg du thème. */
-      html { background: #e6e9ee; }
-      :root[data-theme="dark"] { background: #070b16; }
-      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { background: #070b16; } }
-      .boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; color: #5048e5; }
+      html { background: #f1f5f7; }
+      :root[data-theme="dark"] { background: #0b131d; }
+      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { background: #0b131d; } }
+      .boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; color: #1c62ad; }
       .boot svg { animation: boot-breathe 1.4s ease-in-out infinite alternate; }
       @keyframes boot-breathe { from { opacity: .6; transform: scale(.96); } }
       @media (prefers-reduced-motion: reduce) { .boot svg { animation: none; } }

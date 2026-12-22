@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRightLeft, CalendarCheck2, CalendarPlus, Check, CheckCircle2, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { ColorPicker, useEditors } from '../components/editors';
+import { Contours } from '../components/Relief';
 import { TaskRow } from '../components/TaskRow';
 import { AutoTextarea, Empty } from '../components/ui';
 import { newId, useStore } from '../lib/store';
@@ -137,6 +138,7 @@ export function SubjectDetail({ id }: { id: string }) {
       <button className="btn ghost back" onClick={() => (window.history.length > 1 ? window.history.back() : go(''))}><ArrowLeft size={16} /> Retour</button>
 
       <section className="hero">
+        <Contours seed={s.id} />
         <div className="hero-top">
           <Inline className="category-input" multiline={false} value={s.category} onSave={v => set({ category: v })} placeholder="Catégorie" />
           <div className="hero-actions">

@@ -3,10 +3,8 @@
 
 .join-card {
   display: flex; align-items: center; gap: 14px;
-  padding: 14px 16px; border-radius: 14px;
-  border-left: 3px solid var(--brand);
+  padding: 14px 16px; border-radius: var(--r-md);
 }
-.join-card.live { border-left-color: var(--red); }
 
 .join-main {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px;
@@ -15,7 +13,7 @@
 .join-main:hover .join-title { color: var(--brand); }
 
 .join-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.join-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.join-label { font-size: 11px; font-weight: 700; color: var(--muted); }
 .join-state {
   display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
   font-size: var(--fs-sm, 13px); font-weight: 600; color: var(--brand);

@@ -9,12 +9,12 @@
 
 .theme-seg {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
-  padding: 3px; border-radius: 11px; background: var(--sunken); border: 1px solid var(--line);
+  padding: 3px; border-radius: var(--r-md); background: var(--sunken); border: 1px solid var(--line);
 }
 /* Spécificité supérieure à `.menu button` (lignes pleine largeur). */
 .menu .theme-seg button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  width: auto; min-height: 34px; padding: 6px 4px; border-radius: 8px;
+  width: auto; min-height: 34px; padding: 6px 4px; border-radius: var(--r-md);
   font-size: 12.5px; font-weight: 600; color: var(--muted);
   transition: background .15s, color .15s, box-shadow .15s;
 }

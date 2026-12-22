@@ -5,6 +5,7 @@ import { AuthGate } from './components/Auth';
 import { EditorsProvider } from './components/editors';
 import { StoreProvider } from './lib/store';
 import './styles.css';
+import './styles/relief.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -4,7 +4,8 @@ import { Delete } from 'lucide-react';
 import { supabase } from '../lib/backend';
 import { Logo, Splash } from './Logo';
 import { OAuthConsent, oauthAuthorizationId } from './OAuthConsent';
-import { transition } from '../lib/motion';
+import { transition, useSkyPhase } from '../lib/motion';
+import { Sky } from './Relief';
 
 /**
  * Le code n'est stocké nulle part dans le front : c'est le mot de passe d'un compte Supabase unique
@@ -15,6 +16,7 @@ const PIN_LENGTH = 6;
 
 export function AuthGate({ children }: { children: (email: string | null) => ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null);
+  useSkyPhase(); // couleurs du ciel selon l'heure (aube, jour, crépuscule, nuit), verrou compris
 
   useEffect(() => {
     if (!supabase) return;
@@ -100,6 +102,7 @@ function PinLock() {
 
   return (
     <div className="lock">
+      <Sky ground />
       <div className="lock-clock">
         <div className="lock-time">{now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</div>
         <div className="lock-date">{now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>

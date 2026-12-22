@@ -13,7 +13,7 @@
 .hist-list { list-style: none; margin: 0; padding: 0; }
 .hist-list li + li { box-shadow: 0 -1px 0 var(--line); }
 .hist-row {
-  display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px; border-radius: 10px;
+  display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px; border-radius: var(--r-md);
   text-align: left; color: inherit; transition: background .15s;
 }
 button.hist-row:hover { background: var(--surface-2); }

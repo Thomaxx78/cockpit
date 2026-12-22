@@ -4,6 +4,16 @@ Cockpit IA Sapaudia : pilotage des sujets, actions, kanban et calendrier, avec s
 
 Stack : Vite, React, TypeScript, Supabase (base de données, authentification, temps réel) et dnd-kit (glisser-déposer).
 
+## Design : le relief
+
+Le bandeau du haut dessine le mois en montagne (`src/lib/relief.ts`, `src/components/Relief.tsx`, `src/styles/relief.css`) :
+
+- un sommet par jour, d'autant plus haut que la journée est chargée (heures de réunion, plus 45 min par échéance non terminée) ; les trois plus hauts portent un panneau ;
+- le sentier rouge et le randonneur s'arrêtent à aujourd'hui ;
+- cliquer un sommet ouvre la journée ;
+- le ciel suit l'heure réelle (aube, jour, crépuscule, nuit) ;
+- le jaune (`--sun`) signifie « tu es ici » : page active et jour actuel. Ne pas l'utiliser pour autre chose.
+
 ## Démarrage
 
 ```bash

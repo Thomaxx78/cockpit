@@ -8,10 +8,11 @@ import { MoreMenu } from './components/MoreMenu';
 import { Logo } from './components/Logo';
 import { Palette } from './components/Palette';
 import { Puppet, togglePlay } from './components/Puppet';
+import { Relief } from './components/Relief';
 import { SEED } from './lib/seed';
 import { parseImport, useStore } from './lib/store';
 import { useTheme } from './lib/theme';
-import { useSkyPhase, useSlidingIndicator } from './lib/motion';
+import { useSlidingIndicator } from './lib/motion';
 import { EXIT_MS, usePresence } from './lib/presence';
 import { download, go, useRoute } from './lib/utils';
 import { Calendar } from './views/Calendar';
@@ -72,8 +73,15 @@ export function App({ email }: { email: string | null }) {
   const currentSubject = page === 'sujets' && parts[1] ? parts[1] : undefined;
   const create = useCreate(currentSubject);
   useTheme(); // garde data-theme et theme-color à jour (changement du système, autre onglet)
-  useSkyPhase(); // lueur de la barre latérale selon l'heure (aube, jour, crépuscule, nuit)
-  // Fond du lien actif, qui glisse sous les liens (menu latéral et onglets du téléphone).
+  // Barre du haut : transparente sur le ciel, pleine dès que la page défile dessous.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const on = () => setScrolled(scrollY > 24);
+    on();
+    addEventListener('scroll', on, { passive: true });
+    return () => removeEventListener('scroll', on);
+  }, []);
+  // Fond du lien actif, qui glisse sous les liens (panneaux du haut et onglets du téléphone).
   const sideIndicator = useSlidingIndicator(sideNav, '.nav.active', page);
   const tabIndicator = useSlidingIndicator(tabNav, 'a.active .tab-ico', page);
 
@@ -133,36 +141,28 @@ export function App({ email }: { email: string | null }) {
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <div className="brand">
-          {/* Clic sur le logo : on pilote le randonneur au clavier (Puppet.tsx). */}
-          <div
-            className="brandmark playable" role="button" tabIndex={0} title="Clique pour piloter le randonneur (flèches, Espace, Entrée)"
-            onClick={togglePlay} onKeyDown={e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); togglePlay(); } }}
-          ><Logo size={50} /></div>
-          <span className="brandname">Cockpit</span>
-        </div>
-        <nav ref={sideNav} className="side-nav">
-          <span className="nav-indicator" aria-hidden="true" style={sideIndicator} />
-          {NAV.map(([path, label, Icon], i) => (
-            <a
-              key={path} href={'#/' + path} className={`nav ${page === path ? 'active' : ''}`} title={label} aria-current={page === path ? 'page' : undefined}
-              onPointerEnter={() => preload(path)} onFocus={() => preload(path)} style={{ '--i': i } as CSSProperties}
-            >
-              <Icon size={18} /><span>{label}</span>
-            </a>
-          ))}
-        </nav>
-        <div className="side-foot">
-          {email ? <>
-            <span className="side-user" title={email}>{email}</span>
-            <button className="icon-btn" title="Déconnexion" onClick={signOut}><LogOut size={16} /></button>
-          </> : <span className="side-user">Mode local — configure Supabase pour synchroniser</span>}
-        </div>
-      </aside>
 
       <div className="content">
-        <header className="topbar">
+        <header className="topbar" data-scrolled={scrolled || undefined}>
+          <div className="brand">
+            {/* Clic sur le logo : on pilote le randonneur au clavier (Puppet.tsx). */}
+            <div
+              className="brandmark playable" role="button" tabIndex={0} title="Clique pour piloter le randonneur (flèches, Espace, Entrée)"
+              onClick={togglePlay} onKeyDown={e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); togglePlay(); } }}
+            ><Logo size={50} /></div>
+            <span className="brandname">Cockpit</span>
+          </div>
+          <nav ref={sideNav} className="side-nav">
+            <span className="nav-indicator" aria-hidden="true" style={sideIndicator} />
+            {NAV.map(([path, label, Icon], i) => (
+              <a
+                key={path} href={'#/' + path} className={`nav ${page === path ? 'active' : ''}`} title={label} aria-current={page === path ? 'page' : undefined}
+                onPointerEnter={() => preload(path)} onFocus={() => preload(path)} style={{ '--i': i } as CSSProperties}
+              >
+                <Icon size={18} /><span>{label}</span>
+              </a>
+            ))}
+          </nav>
           <div className="top-title" aria-hidden="true">
             <span className="brandmark small"><Logo size={36} /></span>
             <span>{currentSubject ? 'Sujet' : PAGES.find(([p]) => p === page)?.[1] ?? 'Cockpit'}</span>
@@ -179,12 +179,15 @@ export function App({ email }: { email: string | null }) {
                 { icon: <HistoryIcon size={17} />, label: 'Historique', hint: 'Journal des modifications', run: () => go('historique') },
                 { icon: <Download size={17} />, label: 'Exporter', hint: 'Sauvegarde JSON', run: exportJSON },
                 { icon: <Upload size={17} />, label: 'Importer', hint: 'Fusionner une sauvegarde', run: () => fileRef.current?.click() },
-                ...(email ? [{ icon: <LogOut size={17} />, label: 'Verrouiller', hint: 'Se déconnecter', run: () => { signOut(); }, danger: true }] : []),
+                ...(email ? [{ icon: <LogOut size={17} />, label: 'Verrouiller', hint: email, run: () => { signOut(); }, danger: true }] : []),
               ]}
             />
             <NewMenu subjectId={currentSubject} />
           </div>
         </header>
+
+        {/* Le calendrier affiche son propre relief, en grand, pour le mois choisi. */}
+        {(page !== '' || !ready || loadError) && <Relief />}
 
         {ready && !loadError && backendKind === 'supabase' && db.subjects.length === 0 && db.tasks.length === 0 && (
           <div className="page"><div className="notice">
